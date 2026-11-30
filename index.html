@@ -745,7 +745,7 @@
         }
         #coachNoteBubble .cb-more { color: #888; font-size: 10px; margin-top: 4px; }
             body.signals-off #boardCommentBar { display: none !important; }
-            /* the green variation arrows show where a variation branches off */
+            /* the magenta variation arrows show where a variation branches off */
             body.signals-off #board2ArrowSvg .arrow-line { display: none !important; }
     </style>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
@@ -1261,7 +1261,7 @@
           <svg id="board2ArrowSvg" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10;" viewBox="0 0 400 400">
             <defs>
               <marker id="ah-green" markerWidth="4" markerHeight="4" refX="2.5" refY="2" orient="auto">
-                <path d="M0,0 L4,2 L0,4 Z" fill="rgba(63,185,80,0.85)"/>
+                <path d="M0,0 L4,2 L0,4 Z" fill="rgba(255,43,214,0.85)"/>
               </marker>
             </defs>
           </svg>
@@ -1270,7 +1270,7 @@
             <span style="flex:1;background:#e31a1c;color:#fff;">−3</span>
             <span style="flex:1;background:#fc8d2b;color:#2b1500;">−2</span>
             <span style="flex:1;background:#ffd92f;color:#3a2f00;">−1</span>
-            <span style="flex:1;background:#8e6bb0;color:#fff;">0</span>
+            <span style="flex:1;background:#7d8a99;color:#fff;">0</span>
             <span style="flex:1;background:#2ca25f;color:#fff;">+1</span>
             <span style="flex:1;background:#1f6fe5;color:#fff;">+2</span>
             <span style="flex:1;background:#0a1f6b;color:#fff;">+3</span>
@@ -10229,7 +10229,7 @@
             line.setAttribute('y1', from.y);
             line.setAttribute('x2', toX);
             line.setAttribute('y2', toY);
-            line.setAttribute('stroke', color || 'rgba(63,185,80,0.85)');
+            line.setAttribute('stroke', color || 'rgba(255,43,214,0.85)');
             line.setAttribute('stroke-width', '8');
             line.setAttribute('stroke-linecap', 'round');
             line.setAttribute('marker-end', 'url(#ah-green)');
@@ -19806,7 +19806,7 @@ ${contentToAnalyze}`;
         var KNIGHT = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
         var DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]];
         var LINE = [[1,0],[-1,0],[0,1],[0,-1]];
-        var COLORS = { '3': '#0a1f6b', '2': '#1f6fe5', '1': '#2ca25f', '0': '#8e6bb0', '-1': '#ffd92f', '-2': '#fc8d2b', '-3': '#e31a1c' };
+        var COLORS = { '3': '#0a1f6b', '2': '#1f6fe5', '1': '#2ca25f', '0': '#7d8a99', '-1': '#ffd92f', '-2': '#fc8d2b', '-3': '#e31a1c' };
         var on = false, lastKey = '', map = null, queued = false;
 
         function sqName(f, r) {
@@ -19883,8 +19883,7 @@ ${contentToAnalyze}`;
                 var ov = el('inset:0;background:' + COLORS[net] + ';', 'pr-ov');
                 shown.forEach(function (c) {
                     if (!n[c]) return;
-                    var badge = el((c === 'w' ? 'left:1px;top:1px;background:#fff;color:#000;' : 'right:1px;top:1px;background:#000;color:#fff;')
-                        + 'font:bold 11px/14px sans-serif;min-width:14px;text-align:center;border-radius:7px;', 'pr-n');
+                    var badge = el((c === 'w' ? 'left:2px;' : 'right:2px;') + 'top:1px;color:' + (net === 3 ? '#fff' : '#000') + ';font:11px/14px sans-serif;', 'pr-n');
                     badge.textContent = n[c];
                     ov.appendChild(badge);
                 });
