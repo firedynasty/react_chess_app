@@ -1266,6 +1266,15 @@
             </defs>
           </svg>
         </div>
+        <div id="pressureLegend" style="display:none;width:400px;margin-top:4px;text-align:center;font:bold 12px/20px sans-serif;">
+            <span style="flex:1;background:#e31a1c;color:#fff;">−3</span>
+            <span style="flex:1;background:#fc8d2b;color:#2b1500;">−2</span>
+            <span style="flex:1;background:#ffd92f;color:#3a2f00;">−1</span>
+            <span style="flex:1;background:#8e6bb0;color:#fff;">0</span>
+            <span style="flex:1;background:#2ca25f;color:#fff;">+1</span>
+            <span style="flex:1;background:#1f6fe5;color:#fff;">+2</span>
+            <span style="flex:1;background:#0a1f6b;color:#fff;">+3</span>
+        </div>
         <!-- Practice banner: sits below the board so showing it never shifts the board -->
         <div id="practiceBanner" style="display: none; width: 100%; max-width: 400px; box-sizing: border-box; margin-top: 6px; padding: 8px 10px; background: #16213e; border: 1px solid #ff9800; border-radius: 6px;">
           <div id="practiceBannerTitle" style="color: #ff9800; font-weight: bold; font-size: 12px;">PRACTICE</div>
@@ -1411,7 +1420,7 @@
             <button title="Choose a recent Google Sheet or search by name, then load a game card onto the board" onclick="gdriveOpenPicker()" style="background: #137333; color: white; border: 1px solid #34a853; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">Sheets ▾</button>
             <button id="coachNoteBtnMini" title="Comment bubbles on the board: on/off. Gold = this move has a comment. Click a bubble to put it away; right-click ⭐ or a bubble (or Enter / ) for the full note" onclick="toggleCoachBubbles()" oncontextmenu="openCoachNoteForCurrentMove(); return false;" style="background: #4a4a4a; color: #ccc; border: none; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 16px; font-weight: bold; white-space: nowrap;">⭐</button>
             <button id="mstSideBtn" title="Whose mistakes the , and . keys hop between — click to cycle White → Black → Both. The number is how many ?, ?? and ?! moves that side has on the main line of this game" onclick="mstToggleSide()" style="background: #0f3460; color: #eeeeee; border: 1px solid #eeeeee; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">⚠ White (0)</button>
-            <button id="pressureBtn" title="Square pressure: how many pieces of the ⚠ side (White / Black / Both) attack each square. Hover a square to see who attacks it and what the piece on it attacks" onclick="togglePressure()" style="background: #0f3460; color: #aaa; border: 1px solid #666; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">👁 Pressure</button>
+            <button id="pressureBtn" title="Square pressure: how many pieces of the ⚠ side (White / Black / Both) attack each square. Hover a square to mark its attackers and what the piece on it attacks" onclick="togglePressure()" style="background: #0f3460; color: #aaa; border: 1px solid #666; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">👁 Pressure</button>
             <button id="mstPrevBtn" title="Jump back to that side's previous mistake (same as the , key)" onclick="mstStep(-1)" style="background: #0f3460; color: #ff6b6b; border: 1px solid #ff6b6b; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">, ◀ ⚠</button>
             <button id="mstNextBtn" title="Jump to that side's next mistake (same as the . key)" onclick="mstStep(1)" style="background: #0f3460; color: #ff6b6b; border: 1px solid #ff6b6b; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">⚠ ▶ .</button>
             <button id="addCommentBtn" title="Type comments by move number, one per line: 10. text / 25... text. A line with no number goes on the move you are standing on (variations too). They go into the PGN itself, so Copy PGN keeps them" onclick="openCommentCliModal()" style="background: #0f3460; color: #2ecc71; border: 1px solid #2ecc71; padding: 10px 18px; border-radius: 6px; cursor: pointer; font-size: 14px; font-weight: bold; white-space: nowrap;">💬 + Comment CLI</button>
@@ -10004,6 +10013,7 @@
                 rect.setAttribute('height', sqSize);
                 rect.setAttribute('fill', 'rgba(255, 255, 0, 0.35)');
                 rect.classList.add('move-highlight');
+                if (sq === fromSq) rect.classList.add('from');
                 // Insert before arrows so arrows draw on top
                 svg.insertBefore(rect, svg.querySelector('.arrow-line') || null);
             });
@@ -19796,8 +19806,7 @@ ${contentToAnalyze}`;
         var KNIGHT = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
         var DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]];
         var LINE = [[1,0],[-1,0],[0,1],[0,-1]];
-        var GLYPH = { K: '♔', Q: '♕', R: '♖', B: '♗', N: '♘', P: '♙' };
-        var RGB = { w: '46,204,113', b: '231,76,60' };
+        var COLORS = { '3': '#0a1f6b', '2': '#1f6fe5', '1': '#2ca25f', '0': '#8e6bb0', '-1': '#ffd92f', '-2': '#fc8d2b', '-3': '#e31a1c' };
         var on = false, lastKey = '', map = null, queued = false;
 
         function sqName(f, r) {
@@ -19858,7 +19867,7 @@ ${contentToAnalyze}`;
             var key = on + '|' + window.mstSide + '|' + JSON.stringify(pos);
             if (!force && key === lastKey && (!on || board.querySelector('.pr-ov') || !Object.keys(pos).length)) return;
             lastKey = key;
-            clearMarks('pr-ov'); clearMarks('pr-hi'); hideTip();
+            clearMarks('pr-ov'); clearMarks('pr-hi'); hideMarks();
             map = null;
             if (!on) return;
             map = buildMap(pos);
@@ -19868,11 +19877,10 @@ ${contentToAnalyze}`;
                 var nw = (map.w[sq] || []).length, nb = (map.b[sq] || []).length;
                 var n = { w: nw, b: nb };
                 if (!shown.some(function (c) { return n[c]; })) return;
-                // one side: deeper = more attackers. Both: colour of whoever has more, amber if even
-                var rgb, depth;
-                if (shown.length === 1) { rgb = RGB[shown[0]]; depth = n[shown[0]]; }
-                else { rgb = nw > nb ? RGB.w : (nb > nw ? RGB.b : '142,68,173'); depth = Math.abs(nw - nb) || 1; }
-                var ov = el('inset:0;background:rgba(' + rgb + ',' + (rgb === RGB.b ? Math.min(0.5 + 0.12 * depth, 0.85) : Math.min(0.28 + 0.12 * depth, 0.7)) + ');', 'pr-ov');
+                // net number picks a solid fill; clamp to -3..3
+                var net = shown.length === 2 ? nw - nb : (shown[0] === 'w' ? nw : -nb);
+                net = Math.max(-3, Math.min(3, net));
+                var ov = el('inset:0;background:' + COLORS[net] + ';', 'pr-ov');
                 shown.forEach(function (c) {
                     if (!n[c]) return;
                     var badge = el((c === 'w' ? 'left:1px;top:1px;background:#fff;color:#000;' : 'right:1px;top:1px;background:#000;color:#fff;')
@@ -19884,53 +19892,32 @@ ${contentToAnalyze}`;
             });
         }
 
-        function tipEl() {
-            var t = document.getElementById('pressureTip');
-            if (!t) {
-                t = document.createElement('div');
-                t.id = 'pressureTip';
-                t.style.cssText = 'position:fixed;z-index:10001;pointer-events:none;display:none;background:#16213e;color:#eee;border:1px solid #00d4ff;border-radius:6px;padding:6px 10px;font:13px/1.5 sans-serif;white-space:nowrap;';
-                document.body.appendChild(t);
-            }
-            return t;
-        }
-
-        function hideTip() {
-            var t = document.getElementById('pressureTip');
-            if (t) t.style.display = 'none';
+        function hideMarks() {
             clearMarks('pr-hi');
         }
 
-        function label(sq) { return GLYPH[map.pos[sq][1]] + sq; }
-
-        function showTip(cell) {
-            hideTip();
+        function showMarks(cell) {
+            hideMarks();
             if (!map) return;
             var sq = cell.getAttribute('data-square');
-            var name = { w: 'White', b: 'Black' };
-            var lines = ['<b>' + sq + '</b>'];
             sides().forEach(function (c) {
-                var a = map[c][sq] || [];
-                lines.push(name[c] + ' attackers: <b>' + a.length + '</b>' + (a.length ? ' — ' + a.map(label).join(', ') : ''));
-                a.forEach(function (from) { mark(from, 'inset 0 0 0 3px rgb(' + RGB[c] + ')'); });
+                (map[c][sq] || []).forEach(function (from) {
+                    mark(from, c === 'w'
+                        ? 'inset:0;box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 4px #000;'
+                        : 'inset:0;box-shadow:inset 0 0 0 3px #000, inset 0 0 0 4px #fff;');
+                });
             });
             // The piece standing here: where it reaches (any side, h2 pawn → g3)
             if (map.pos[sq]) {
-                var hits = map.from[sq];
-                lines.push(label(sq) + ' attacks: ' + (hits.length ? hits.join(', ') : 'nothing'));
-                hits.forEach(function (to) { mark(to, 'inset 0 0 0 3px #00d4ff'); });
+                (map.from[sq] || []).forEach(function (to) {
+                    mark(to, 'inset:auto;left:50%;bottom:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#ff2bd6;border:2px solid #fff;box-sizing:border-box;');
+                });
             }
-            var t = tipEl(), box = cell.getBoundingClientRect();
-            t.innerHTML = lines.join('<br>');
-            t.style.display = 'block';
-            t.style.left = Math.max(4, Math.min(box.left, window.innerWidth - t.offsetWidth - 4)) + 'px';
-            var above = box.top - t.offsetHeight - 6;
-            t.style.top = (above > 4 ? above : box.bottom + 6) + 'px';
         }
 
-        function mark(sq, shadow) {
+        function mark(sq, css) {
             var cell = squareEl(sq);
-            if (cell) cell.appendChild(el('inset:0;box-shadow:' + shadow + ';', 'pr-hi'));
+            if (cell) cell.appendChild(el(css, 'pr-hi'));
         }
 
         // chessboard.js has no "position changed" event, and many paths move
@@ -19941,7 +19928,8 @@ ${contentToAnalyze}`;
             var style = document.createElement('style');
             style.textContent = '#myBoard2 .square-55d63 img.piece-417db { position: relative; z-index: 1; }'
                 // the yellow last-move fill would repaint the tint, so outline it instead
-                + ' body.pressure-on #board2ArrowSvg .move-highlight { fill: none; stroke: #ffeb3b; stroke-width: 3px; }';
+                + ' body.pressure-on #board2ArrowSvg .move-highlight { fill: none; stroke: #ff2bd6; stroke-width: 3px; transform: scale(0.94); transform-box: fill-box; transform-origin: center; }'
+                + ' body.pressure-on #board2ArrowSvg .move-highlight.from { stroke-dasharray: 6 4; }';
             document.head.appendChild(style);
             new MutationObserver(function (muts) {
                 if (!on || queued) return;
@@ -19956,15 +19944,17 @@ ${contentToAnalyze}`;
             }).observe(board, { childList: true, subtree: true });
             board.addEventListener('mouseover', function (e) {
                 var cell = on && e.target.closest('.square-55d63');
-                if (cell) showTip(cell);
+                if (cell) showMarks(cell);
             });
-            board.addEventListener('mouseleave', hideTip);
-            board.addEventListener('mousedown', hideTip);
+            board.addEventListener('mouseleave', hideMarks);
+            board.addEventListener('mousedown', hideMarks);
         }
 
         window.togglePressure = function () {
             on = !on;
             document.body.classList.toggle('pressure-on', on);
+            var lg = document.getElementById('pressureLegend');
+            if (lg) lg.style.display = on ? 'flex' : 'none';
             var b = document.getElementById('pressureBtn');
             if (b) { b.style.color = on ? '#00d4ff' : '#aaa'; b.style.borderColor = on ? '#00d4ff' : '#666'; }
             draw(true);
