@@ -5953,6 +5953,85 @@
                    /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h);
         }
 
+        // Facts about one main-line move and its alternative, worked out here with
+        // chess.js and the stored evals, so the model words them instead of having
+        // to read the board from PGN text.
+        function aiMoveFacts(n) {
+            const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+            const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+            const evm = window.positionEvalMap || {};
+            const label = m => m.moveNumber + (m.isBlackMove ? '... ' : '. ') + m.san;
+            const me = n.isBlackMove ? 'b' : 'w';
+            const side = c => c === 'w' ? 'White' : 'Black';
+            const sign = me === 'w' ? 1 : -1;
+            // Material balance seen from the mover's side
+            const balance = fen => Array.from(fen.split(' ')[0]).reduce((sum, ch) => {
+                const v = VAL[ch.toLowerCase()];
+                return v === undefined ? sum : sum + ((ch === ch.toUpperCase()) === (me === 'w') ? v : -v);
+            }, 0);
+            const material = d => d === 0 ? 'material unchanged' : (d > 0 ? 'wins ' : 'loses ') + Math.abs(d) + ' point' + (Math.abs(d) > 1 ? 's' : '') + ' of material';
+            // Captures that come out ahead: the target is undefended, or worth more than the attacker
+            const winningCaptures = fen => {
+                const g = new Chess(fen), out = [];
+                g.moves({ verbose: true }).forEach(m => {
+                    if (!m.captured) return;
+                    g.move(m.san);
+                    const defended = g.moves({ verbose: true }).some(r => r.to === m.to && r.captured);
+                    g.undo();
+                    const gain = VAL[m.captured] - (defended ? VAL[m.piece] : 0);
+                    if (gain > 0) out.push({ gain, san: m.san, text: m.san + ' takes the ' + NAME[m.captured] + ' on ' + m.to + (defended ? ' (defended, but it is worth more than the ' + NAME[m.piece] + ' taking it)' : ' (undefended)') });
+                });
+                return out.sort((a, b) => b.gain - a.gain).slice(0, 2);
+            };
+            const line = (start, plies) => {
+                const out = [];
+                for (let m = start; m && m.san && out.length < plies; m = m.children && m.children[0]) out.push(m);
+                return out;
+            };
+
+            const alt = line(n.parent.children[1], 6), a = alt[0];
+            let text = 'MOVE ' + label(n) + ' (' + side(me) + ')\n';
+            try {
+                const before = n.parent.fen;
+                const played = new Chess(before).move(n.san);
+                text = 'MOVE ' + label(n) + ' (' + side(me) + ' played the ' + NAME[played.piece] + ' to ' + played.to + (played.captured ? ', taking a ' + NAME[played.captured] : '') + ')\n';
+
+                const prev = evm[before], now = evm[n.fen], other = evm[a.fen];
+                if (now !== undefined && other !== undefined) {
+                    const drop = sign * (other - now) / 100;
+                    const verdict = drop >= 2 ? 'a blunder, far worse than ' + a.san : drop >= 1 ? 'a mistake, clearly worse than ' + a.san
+                        : drop >= 0.4 ? 'inaccurate, ' + a.san + ' was somewhat better' : drop > -0.3 ? 'about as good as ' + a.san : 'better than ' + a.san;
+                    const mine = cp => Math.abs(cp) > 9000 ? 'forced mate ' + (sign * cp > 0 ? 'for ' : 'against ') + side(me) : (sign * cp >= 0 ? '+' : '') + (sign * cp / 100).toFixed(1);
+                    text += '  Verdict: ' + verdict + '. Eval for ' + side(me) + ': ' + (prev !== undefined ? 'before ' + mine(prev) + ', ' : '') + 'after ' + n.san + ' ' + mine(now) + ', after ' + a.san + ' ' + mine(other) + '.\n';
+                } else {
+                    text += '  Alternative: ' + a.san + ' (no eval, so do not claim which is better).\n';
+                }
+
+                const reply = winningCaptures(n.fen);
+                if (reply.length) text += '  After ' + n.san + ', ' + side(me === 'w' ? 'b' : 'w') + ' can: ' + reply.map(x => x.text).join('; ') + '.\n';
+                const missed = winningCaptures(before).filter(x => x.san !== n.san);
+                if (missed.length) text += '  Before the move, ' + side(me) + ' could have: ' + missed.map(x => x.text).join('; ') + '.\n';
+
+                // Game moves after this one count only while the eval holds, i.e. the engine agrees with them
+                const next = n.children && n.children[0], follow = [];
+                if (now !== undefined) {
+                    for (const m of line(next, 6)) {
+                        if (evm[m.fen] === undefined || Math.abs(evm[m.fen] - now) > 70) break;
+                        follow.push(m);
+                    }
+                }
+                if (follow.length) text += '  How the game punished or followed it (engine agrees with these moves): ' + follow.map(label).join(' ') + ' (' + side(me) + ' ' + material(balance(follow[follow.length - 1].fen) - balance(before)) + ' counting from before ' + n.san + ').\n';
+                else if (reply.length && next) text += '  In the game the opponent missed this and played ' + label(next) + '.\n';
+
+                text += '  Alternative line: ' + alt.map(label).join(' ') + ' (' + side(me) + ' ' + material(balance(alt[alt.length - 1].fen) - balance(before)) + ').\n';
+                if (alt[1] && reply.some(x => x.san === alt[1].san)) text += '  Note: ' + a.san + ' also allows ' + alt[1].san + ', so that is NOT the difference between the two moves.\n';
+            } catch (e) {
+                // a position chess.js can't replay: give the model the bare line
+                text += '  Alternative line: ' + alt.map(label).join(' ') + '.\n';
+            }
+            return text;
+        }
+
         async function aiCommentKeyMoves(btnArg, opts) {
             const onVars = !!(opts && opts.variations);
             // Main-line moves that have a sibling variation (an alternative to that move)
@@ -5962,20 +6041,9 @@
             }
             const mvLabel = n => n.moveNumber + (n.isBlackMove ? '... ' : '. ') + n.san;
             if (onVars && window.moveTree && !varMoves.length) { showToast('No main-line move on the board has a variation — run the analysis first'); return; }
-            // One click asks for at most AI_VAR_CAP moves (the reply length is what makes
-            // the local model slow): the biggest eval drops among the ones still without a
-            // comment. Clicking again picks up the next batch.
-            const AI_VAR_CAP = 8;
-            const evm = window.positionEvalMap || {};
-            const dropOf = n => {
-                const a = n.parent && evm[n.parent.fen], b = evm[n.fen];
-                if (a === undefined || b === undefined) return -Infinity;
-                return n.isBlackMove ? b - a : a - b;   // centipawns the mover gave away
-            };
+            // One click covers every variation move that doesn't have a comment yet
             const todo = varMoves.filter(n => !lnCleanComment(n.comment));
             if (onVars && !todo.length) { showToast('Every variation move already has a comment'); return; }
-            const batch = todo.slice().sort((x, y) => dropOf(y) - dropOf(x)).slice(0, AI_VAR_CAP);
-            batch.sort((x, y) => varMoves.indexOf(x) - varMoves.indexOf(y));   // back in game order
             const btn = (btnArg && btnArg.nodeType === 1) ? btnArg : document.getElementById('aiCommentsBtn');
             const btnId = btn && btn.id;
             if (!window.moveTree) { showToast('Load a game to the board first'); return; }
@@ -5995,40 +6063,62 @@
             if (btn) btn.disabled = true;
             const origText = btn ? btn.textContent : '';
             if (btn) btn.textContent = 'Commenting…';
+            const tree = window.moveTree;
+            let applied = 0, already = 0;
             try {
-                const r = await fetch('/api/chat', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model: 'gpt-4.1-mini',
-                        accessCode: key.indexOf('sk-') === 0 ? undefined : key,
-                        userApiKey: key.indexOf('sk-') === 0 ? key : undefined,
-                        messages: [{
-                            role: 'user',
-                            content:
-                                'Annotate this chess game with short coaching comments. Output ONLY lines in this exact format, nothing else:\n' +
-                                '8. c4 { Classical cheesecake style. }\n' +
-                                '10... Ne4 { Reasonable idea but easily rebuffed. }\n' +
-                                'Rules:\n' +
-                                (onVars
-                                    ? '- Comment EXACTLY these main-line moves, one line each, no others: ' + batch.map(mvLabel).join(', ') + '.\n' +
-                                      '- Each has an alternative line in ( ) right after it in the PGN. Say why the played move is worse or better than that alternative.\n'
-                                    : '- Comment only the 6-12 most instructive moves (turning points, strategic ideas, critical mistakes). Skip routine moves.\n') +
-                                '- ONE short sentence per comment, about 15 words max, evocative and thematic.\n' +
-                                '- If there are [%eval] tags, use them to find the real turning points.\n' +
-                                '- No markdown, no fences, no extra text — just the lines.\n\n' +
-                                pgn
-                        }]
-                    })
-                });
-                const data = await r.json().catch(function () { return {}; });
-                if (!r.ok || data.error) throw new Error(data.error || ('HTTP ' + r.status));
-                const { applied, already } = graftAiComments(data.content || '');
+                let batch = todo;
+                // Up to 3 passes: a long list can come back with moves missing
+                for (let pass = 1; pass <= (onVars ? 3 : 1); pass++) {
+                    if (btn && onVars) btn.textContent = 'Commenting ' + batch.length + (batch.length > 1 ? ' moves…' : ' move…');
+                    const r = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: 'gpt-4.1-mini',
+                            accessCode: key.indexOf('sk-') === 0 ? undefined : key,
+                            userApiKey: key.indexOf('sk-') === 0 ? key : undefined,
+                            messages: [{
+                                role: 'user',
+                                content: onVars
+                                    ? 'You are a chess coach. For each move below, write one coaching comment. The facts were computed by an engine and a program; they are correct. Output ONLY lines in this exact format, nothing else:\n' +
+                                      '<move number and move> { comment }\n' +
+                                      'Example of the style wanted (from a different game):\n' +
+                                      '21. Rd1 { Leaves the c3 knight undefended; Qe2 would have guarded it and kept the extra pawn. }\n' +
+                                      'Rules:\n' +
+                                      '- Comment EXACTLY these ' + batch.length + ' moves, one line each, skip none: ' + batch.map(mvLabel).join(', ') + '.\n' +
+                                      '- ONE sentence, at most 25 words.\n' +
+                                      '- Give the concrete reason: name the piece and square that is won, lost, left hanging or missed.\n' +
+                                      '- Use only what the facts say. Do not invent threats, pins or plans that are not listed.\n' +
+                                      '- Do not quote eval numbers. No flowery language.\n\n' +
+                                      batch.map(aiMoveFacts).join('\n')
+                                    : 'Annotate this chess game with short coaching comments. Output ONLY lines in this exact format, nothing else:\n' +
+                                      '8. c4 { Classical cheesecake style. }\n' +
+                                      '10... Ne4 { Reasonable idea but easily rebuffed. }\n' +
+                                      'Rules:\n' +
+                                      '- Comment only the 6-12 most instructive moves (turning points, strategic ideas, critical mistakes). Skip routine moves.\n' +
+                                      '- ONE short sentence per comment, about 15 words max, evocative and thematic.\n' +
+                                      '- If there are [%eval] tags, use them to find the real turning points.\n' +
+                                      '- No markdown, no fences, no extra text — just the lines.\n\n' +
+                                      pgn
+                            }]
+                        })
+                    });
+                    const data = await r.json().catch(function () { return {}; });
+                    if (!r.ok || data.error) throw new Error(data.error || ('HTTP ' + r.status));
+                    if (window.moveTree !== tree) { showToast('AI comments stopped — a different game is on the board'); return; }
+                    const res = graftAiComments(data.content || '');
+                    applied += res.applied;
+                    if (pass === 1) already = res.already;
+                    if (!onVars) break;
+                    const left = batch.filter(n => !lnCleanComment(n.comment));
+                    if (!left.length || left.length === batch.length) break;   // done, or no progress
+                    batch = left;
+                }
                 let keptNote = already ? ' (' + already + ' already had a comment, left as is)' : '';
                 if (onVars) {
                     const bare = varMoves.filter(n => !lnCleanComment(n.comment));
                     if (bare.length) {
-                        keptNote += ' — ' + bare.length + ' of ' + varMoves.length + ' variation moves still have none (click again for the next ' + Math.min(AI_VAR_CAP, bare.length) + ')';
+                        keptNote += ' — ' + bare.length + ' of ' + varMoves.length + ' variation moves still have none (click again to retry)';
                         log('AI comments: no comment yet on ' + bare.map(mvLabel).join(', '), 'warning');
                     }
                 }
@@ -6037,7 +6127,7 @@
                                                     : 'No comment lines parsed from the AI reply');
                 log('AI comments grafted onto ' + applied + ' moves' + keptNote, applied > 0 ? 'success' : 'warning');
             } catch (e) {
-                showToast('AI comments failed: ' + e.message);
+                showToast('AI comments failed: ' + e.message + (applied ? ' (' + applied + ' comments were added first)' : ''));
                 log('AI comments failed: ' + e.message, 'warning');
             } finally {
                 const btnNow = btnId ? document.getElementById(btnId) : null;
