@@ -19956,6 +19956,8 @@ ${contentToAnalyze}`;
             if (lg) lg.style.display = on ? 'flex' : 'none';
             var b = document.getElementById('pressureBtn');
             if (b) { b.style.color = on ? '#00d4ff' : '#aaa'; b.style.borderColor = on ? '#00d4ff' : '#666'; }
+            // turning Pressure on starts on Both; the ⚠ button still cycles from there
+            if (on) { window.mstSide = 'both'; if (window.mstSyncBtn) window.mstSyncBtn(); }
             draw(true);
         };
         window.drawPressure = function () { draw(true); };
