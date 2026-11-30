@@ -5956,7 +5956,35 @@
         // Facts about one main-line move and its alternative, worked out here with
         // chess.js and the stored evals, so the model words them instead of having
         // to read the board from PGN text.
-        function aiMoveFacts(n) {
+        // The engine's best reply to each position, as SAN: the same "punishment" line
+        // that 🔍 What went wrong reads. Reuses lines the analysis already stored.
+        async function aiPunishLines(fens) {
+            const dbg = window.mmDebug, out = {};
+            if (!dbg || typeof getAnalysisPool !== 'function') return out;
+            const pvs = window.positionPvMap || {};
+            const found = {};
+            const todo = fens.filter(f => !(pvs[f] && pvs[f].length));
+            try {
+                if (todo.length) {
+                    const depth = Math.min(parseInt((document.getElementById('depth') || {}).value, 10) || 12, 14);
+                    const pool = await getAnalysisPool();
+                    let next = 0;
+                    await Promise.all(pool.map(async w => {
+                        while (next < todo.length) {
+                            const fen = todo[next++];
+                            const r = await analyzePositionOn(w, fen, depth);
+                            if (r && r.pvUci && r.pvUci.length) found[fen] = r.pvUci;
+                        }
+                    }));
+                }
+            } catch (e) {
+                log('AI comments: no engine lines (' + e.message + ')', 'warning');
+            }
+            fens.forEach(f => { out[f] = dbg.uciLineToSan(f, found[f] || pvs[f], 6); });
+            return out;
+        }
+
+        function aiMoveFacts(n, punish) {
             const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
             const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
             const evm = window.positionEvalMap || {};
@@ -6012,16 +6040,31 @@
                 const missed = winningCaptures(before).filter(x => x.san !== n.san);
                 if (missed.length) text += '  Before the move, ' + side(me) + ' could have: ' + missed.map(x => x.text).join('; ') + '.\n';
 
-                // Game moves after this one count only while the eval holds, i.e. the engine agrees with them
-                const next = n.children && n.children[0], follow = [];
-                if (now !== undefined) {
-                    for (const m of line(next, 6)) {
-                        if (evm[m.fen] === undefined || Math.abs(evm[m.fen] - now) > 70) break;
-                        follow.push(m);
+                const next = n.children && n.children[0];
+                const bad = now !== undefined && other !== undefined && sign * (other - now) >= 70;
+                if (punish && punish.length) {
+                    const g = new Chess(n.fen), shown = [];
+                    let num = n.isBlackMove ? n.moveNumber + 1 : n.moveNumber, black = !n.isBlackMove, end = n.fen;
+                    for (const san of punish) {
+                        if (!g.move(san)) break;
+                        shown.push(num + (black ? '... ' : '. ') + san);
+                        end = g.fen();
+                        if (black) num++;
+                        black = !black;
                     }
+                    // Only a line that takes material is called a punishment; otherwise the
+                    // model invents a loss that isn't there
+                    const lost = balance(end) < balance(before);
+                    text += '  ' + (bad && lost ? 'Punishment' : 'Best reply line') + ' (engine best play after ' + n.san + '): ' + shown.join(' ') + ' (' + side(me) + ' ' + material(balance(end) - balance(before)) + ' counting from before ' + n.san + ').\n';
+                    // What went wrong's hanging piece / fork check on that line
+                    if (bad && window.mmDebug) window.mmDebug.tagMistake(n.fen, punish, me).forEach(t => {
+                        text += '  ' + t.tag + ': ' + t.text.replace(/\bYour\b/g, side(me) + "'s").replace(/\byour\b/g, side(me) + "'s") + '\n';
+                    });
+                    if (bad && !lost) text += '  That line takes no material from ' + side(me) + ': the fault is what was missed or the position, not a loss.\n';
+                    if (bad && next) text += next.san === punish[0] ? '  The opponent found it in the game.\n' : '  The opponent missed it and played ' + label(next) + '.\n';
+                } else if (reply.length && next && next.san !== reply[0].san) {
+                    text += '  In the game the opponent played ' + label(next) + ' instead.\n';
                 }
-                if (follow.length) text += '  How the game punished or followed it (engine agrees with these moves): ' + follow.map(label).join(' ') + ' (' + side(me) + ' ' + material(balance(follow[follow.length - 1].fen) - balance(before)) + ' counting from before ' + n.san + ').\n';
-                else if (reply.length && next) text += '  In the game the opponent missed this and played ' + label(next) + '.\n';
 
                 text += '  Alternative line: ' + alt.map(label).join(' ') + ' (' + side(me) + ' ' + material(balance(alt[alt.length - 1].fen) - balance(before)) + ').\n';
                 if (alt[1] && reply.some(x => x.san === alt[1].san)) text += '  Note: ' + a.san + ' also allows ' + alt[1].san + ', so that is NOT the difference between the two moves.\n';
@@ -6067,6 +6110,12 @@
             let applied = 0, already = 0;
             try {
                 let batch = todo;
+                let punish = {};
+                if (onVars) {
+                    if (btn) btn.textContent = 'Engine lines…';
+                    punish = await aiPunishLines(todo.map(n => n.fen));
+                    if (window.moveTree !== tree) { showToast('AI comments stopped — a different game is on the board'); return; }
+                }
                 // Up to 3 passes: a long list can come back with moves missing
                 for (let pass = 1; pass <= (onVars ? 3 : 1); pass++) {
                     if (btn && onVars) btn.textContent = 'Commenting ' + batch.length + (batch.length > 1 ? ' moves…' : ' move…');
@@ -6089,8 +6138,9 @@
                                       '- ONE sentence, at most 25 words.\n' +
                                       '- Give the concrete reason: name the piece and square that is won, lost, left hanging or missed.\n' +
                                       '- Use only what the facts say. Do not invent threats, pins or plans that are not listed.\n' +
+                                      '- When a Punishment line is given, it is the reason the move is bad: say what it wins or does. A capture that is recaptured is not a gain; trust the material total.\n' +
                                       '- Do not quote eval numbers. No flowery language.\n\n' +
-                                      batch.map(aiMoveFacts).join('\n')
+                                      batch.map(n => aiMoveFacts(n, punish[n.fen])).join('\n')
                                     : 'Annotate this chess game with short coaching comments. Output ONLY lines in this exact format, nothing else:\n' +
                                       '8. c4 { Classical cheesecake style. }\n' +
                                       '10... Ne4 { Reasonable idea but easily rebuffed. }\n' +
@@ -19573,9 +19623,8 @@ ${contentToAnalyze}`;
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(Object.assign({ model: o.model, messages, stream: false, options: { num_ctx: OLLAMA_CTX } },
-                    // Inkling thinks at "high" by default: 6+ minutes per Explain for the
-                    // same answer "medium" gives in about one (measured on the gxh6 note)
-                    /^inkling/i.test(o.model) ? { think: 'medium' } : {}))
+                    // Inkling thinks at "high" by default, which takes minutes; "low" for speed
+                    /^inkling/i.test(o.model) ? { think: 'low' } : {}))
             });
             const text = await r.text();
             if (!r.ok) throw new Error('Ollama: ' + text);

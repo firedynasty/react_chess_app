@@ -30,12 +30,12 @@ const mimeTypes = {
 // timeout), fall back to this laptop's Ollama.
 //   OLLAMA_URL    force one host (skips the Studio/laptop choice)
 //   STUDIO_URL    default http://Stanleys-Mac-Studio.local:11434
-//   STUDIO_MODEL  default inkling-2-mini
+//   STUDIO_MODEL  default gemma4:31b
 //   OLLAMA_MODEL  force a model; otherwise Studio -> STUDIO_MODEL,
 //                 laptop -> inkling-2-mini if installed, else the largest "qwen" model
 //   OLLAMA_CTX    context window, default 32768 (knowledge base alone is ~10k tokens)
 const STUDIO_URL = (process.env.STUDIO_URL || 'http://Stanleys-Mac-Studio.local:11434').replace(/\/$/, '');
-const STUDIO_MODEL = process.env.STUDIO_MODEL || 'inkling-2-mini';
+const STUDIO_MODEL = process.env.STUDIO_MODEL || 'gemma4:31b';
 const LAPTOP_URL = 'http://localhost:11434';
 const OLLAMA_CTX = parseInt(process.env.OLLAMA_CTX || '32768', 10);
 
@@ -105,8 +105,9 @@ async function ollamaChat(messages) {
             messages,
             stream: false,
             options: { num_ctx: OLLAMA_CTX },
-            // Inkling defaults to "high" thinking: 6+ min vs ~1 min at medium, same answer
-            think: /^inkling/i.test(model) ? 'medium' : false,
+            // "low" thinking for gemma4 (cleaner comments) and inkling (its default,
+            // "high", takes minutes); off for everything else
+            think: /^(gemma4|inkling)/i.test(model) ? 'low' : false,
         }),
         });
     } catch (e) { backend = null; throw e; }
