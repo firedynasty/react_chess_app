@@ -63,7 +63,11 @@
             max-width: 420px;
             margin: 0 auto 10px;
         }
-        #myBoard2 { width: 100%; }
+        #myBoard2 {
+            width: 100%;
+            border: 4px solid transparent;
+        }
+        body.signals-off #commentSlot { visibility: hidden; }
         #commentSlot {
             width: 100%;
             height: 72px;
@@ -317,6 +321,8 @@
                 <button id="prevBtn" disabled>‹ Prev</button>
                 <button id="nextBtn" disabled>Next ›</button>
                 <button id="nextVarBtn" disabled>Var ▶ /</button>
+                <button id="toggleSoundBtn" type="button" onclick="toggleChessSound()">Sound On</button>
+                <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()">Signals On</button>
             </div>
         </div>
 
@@ -359,6 +365,151 @@
     <script src='https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js'></script>
     <script src="chess.min.js"></script>
     <script>
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        window.chessSoundEnabled = true;
+        try { if (localStorage.getItem('chessSoundEnabled') === '0') window.chessSoundEnabled = false; } catch (e) {}
+
+        function syncSoundButtons() {
+            const on = window.chessSoundEnabled;
+            const full = document.getElementById('toggleSoundBtn');
+            const mini = document.getElementById('toggleSoundBtnMini');
+            if (full) { full.textContent = on ? 'Sound On' : 'Sound Off'; full.style.background = on ? '#555' : '#333'; }
+            if (mini) { mini.textContent = on ? 'Sound On' : 'Sound Off'; mini.style.opacity = on ? '1' : '0.55'; }
+        }
+        window.toggleChessSound = function() {
+            window.chessSoundEnabled = !window.chessSoundEnabled;
+            try { localStorage.setItem('chessSoundEnabled', window.chessSoundEnabled ? '1' : '0'); } catch (e) {}
+            if (window.chessSoundEnabled && ctx.state === 'suspended') ctx.resume();
+            syncSoundButtons();
+        };
+        document.addEventListener('DOMContentLoaded', syncSoundButtons);
+
+        // Board border that lights up for ?? / ? / ?! moves; toggleable so it can be
+        // switched off while stepping through the game with the arrow keys.
+        window.boardBorderEnabled = true;
+        try { if (localStorage.getItem('boardBorderEnabled') === '0') window.boardBorderEnabled = false; } catch (e) {}
+        window.lastBoardBorderColor = null;
+        window.lastBoardGlow = 'none';
+        window.applyBoardGlow = function(shadow) {
+            window.lastBoardGlow = shadow || 'none';
+            const b = document.getElementById('myBoard2');
+            if (b) b.style.boxShadow = window.boardBorderEnabled ? window.lastBoardGlow : 'none';
+        };
+        window.applyBoardBorder = function(color) {
+            window.lastBoardBorderColor = color || null;
+            const b = document.getElementById('myBoard2');
+            if (b) b.style.border = '4px solid ' + ((color && window.boardBorderEnabled) ? color : 'transparent');
+        };
+        function syncBorderButtons() {
+            const on = window.boardBorderEnabled;
+            // visibility (not display) so the board doesn't shift when toggling
+            document.body.classList.toggle('signals-off', !on);
+            const evalWrap = document.getElementById('evalBarWrap');
+            if (evalWrap) evalWrap.style.visibility = on ? 'visible' : 'hidden';
+            ['toggleBorderBtn', 'toggleBorderBtnMini'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                btn.textContent = on ? 'Signals On' : 'Signals Off';
+                if (id === 'toggleBorderBtn') btn.style.background = on ? '#555' : '#333';
+                else btn.style.opacity = on ? '1' : '0.55';
+            });
+        }
+        window.toggleBoardBorder = function() {
+            window.boardBorderEnabled = !window.boardBorderEnabled;
+            try { localStorage.setItem('boardBorderEnabled', window.boardBorderEnabled ? '1' : '0'); } catch (e) {}
+            window.applyBoardBorder(window.lastBoardBorderColor);
+            window.applyBoardGlow(window.lastBoardGlow);
+            syncBorderButtons();
+        };
+        document.addEventListener('DOMContentLoaded', syncBorderButtons);
+
+        window.playMoveSound = playMoveSound;
+        function playMoveSound(san) {
+            if (!window.chessSoundEnabled) return;
+            if (window._suppressMoveSound) return; // tab switches jump silently
+            if (!san) { playMove(); return; }
+            if (san === 'O-O' || san === 'O-O-O') { playCastle(); }
+            else if (san.includes('+') || san.includes('#')) { playCheck(); }
+            else if (san.includes('x')) { playCapture(); }
+            else { playMove(); }
+        }
+
+        function playMove() {
+            const t = ctx.currentTime;
+            const buf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const filt = ctx.createBiquadFilter();
+            filt.type = 'bandpass'; filt.frequency.value = 2400; filt.Q.value = 0.8;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.45, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+            src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+            src.start(t); src.stop(t + 0.1);
+        }
+
+        function playCapture() {
+            const t = ctx.currentTime;
+            const buf = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const filt = ctx.createBiquadFilter();
+            filt.type = 'bandpass'; filt.frequency.value = 900; filt.Q.value = 1.2;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.9, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+            src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+            src.start(t); src.stop(t + 0.3);
+        }
+
+        function playCheck() {
+            [0, 0.12].forEach((delay, i) => {
+                const t = ctx.currentTime + delay;
+                const buf = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate);
+                const d = buf.getChannelData(0);
+                for (let j = 0; j < d.length; j++) d[j] = Math.random() * 2 - 1;
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                const filt = ctx.createBiquadFilter();
+                filt.type = 'bandpass';
+                filt.frequency.value = i === 0 ? 2400 : 1800;
+                filt.Q.value = 1.0;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(i === 0 ? 0.45 : 0.35, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+                src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+                src.start(t); src.stop(t + 0.2);
+            });
+        }
+
+        function playCastle() {
+            [0, 0.18].forEach(delay => {
+                const t = ctx.currentTime + delay;
+                const buf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+                const d = buf.getChannelData(0);
+                for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                const filt = ctx.createBiquadFilter();
+                filt.type = 'bandpass'; filt.frequency.value = 2200; filt.Q.value = 0.9;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.42, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+                src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+                src.start(t); src.stop(t + 0.1);
+            });
+        }
+
+        function resumeChessSound() {
+            if (ctx.state === 'suspended') ctx.resume();
+        }
+        document.addEventListener('click', resumeChessSound, { once: true });
+        document.addEventListener('keydown', resumeChessSound, { once: true });
+
         // ========================================================================
         // STATE
         // ========================================================================
@@ -703,14 +854,57 @@
             return variation ? variation.positions[activeVariation.step] : positions[currentIndex];
         }
 
-        function showCurrentPosition() {
+        function getCurrentMoveSan() {
+            const variation = getActiveVariation();
+            if (variation) {
+                return activeVariation.step > 0 ? variation.moves[activeVariation.step - 1] || '' : '';
+            }
+            const record = currentIndex > 0 ? moveRecords[currentIndex - 1] : null;
+            return record ? record.san : '';
+        }
+
+        function updateBoardSignals() {
+            let mark = '';
+            let severity = null;
+            let hasVariation = false;
+            const variation = getActiveVariation();
+            if (variation) {
+                if (activeVariation.step > 0) {
+                    mark = (variation.marks && variation.marks[activeVariation.step - 1]) || '';
+                }
+                window.applyBoardGlow('0 0 10px 3px rgba(170, 170, 170, 0.7)');
+            } else {
+                const record = currentIndex > 0 ? moveRecords[currentIndex - 1] : null;
+                if (record) {
+                    mark = record.mark || '';
+                    severity = record.severity;
+                    hasVariation = !!(record.variations && record.variations.length > 0);
+                }
+                window.applyBoardGlow(hasVariation ? '0 0 10px 3px rgba(255, 215, 0, 0.7)' : 'none');
+            }
+
+            let color = mark === '??' ? '#ff4444'
+                : mark === '?' ? '#ff69b4'
+                : mark === '?!' ? '#ffd700'
+                : null;
+            if (!mark && severity === 'BLUNDER') color = '#ff4444';
+            else if (!mark && severity === 'MISTAKE') color = '#ff69b4';
+            window.applyBoardBorder(color);
+        }
+
+        function showCurrentPosition(playSound = false) {
             window.game = new Chess(getCurrentFen());
             window.board2.position(getCurrentFen());
             renderMoveList();
             updateCommentSlot();
+            updateBoardSignals();
             keepCurrentMoveVisible();
             updateStatus();
             updateNavButtons();
+            if (playSound && !isAnalyzing) {
+                const san = getCurrentMoveSan();
+                if (san) playMoveSound(san);
+            }
         }
 
         function handleBoardDrop(source, target) {
@@ -735,16 +929,16 @@
             moveRecords.push({ san: move.san, mark: '', comment: '', label, evalWhite: null, swing: null, severity: null, bestMove: null, variations: [] });
             currentIndex++;
             activeVariation = null;
-            showCurrentPosition();
+            showCurrentPosition(true);
         }
 
-        function setCurrentIndex(idx) {
+        function setCurrentIndex(idx, playSound = true) {
             currentIndex = Math.max(0, Math.min(idx, positions.length - 1));
             activeVariation = null;
-            showCurrentPosition();
+            showCurrentPosition(playSound);
         }
 
-        function setCurrentVariation(moveIndex, variationIndex, step) {
+        function setCurrentVariation(moveIndex, variationIndex, step, playSound = true) {
             const record = moveRecords[moveIndex];
             const variation = record && record.variations && record.variations[variationIndex];
             if (!variation || isAnalyzing) return;
@@ -754,7 +948,7 @@
                 step: Math.max(0, Math.min(step, variation.positions.length - 1))
             };
             currentIndex = moveIndex;
-            showCurrentPosition();
+            showCurrentPosition(playSound);
         }
 
         function goToPreviousPosition() {
@@ -855,7 +1049,7 @@
         }
 
         document.getElementById('flipBtn').addEventListener('click', () => window.board2.flip());
-        document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0));
+        document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0, false));
         document.getElementById('prevBtn').addEventListener('click', goToPreviousPosition);
         document.getElementById('nextBtn').addEventListener('click', goToNextPosition);
         document.getElementById('nextVarBtn').addEventListener('click', goToNextVariation);
@@ -1353,7 +1547,7 @@
                 };
             });
             document.getElementById('progress').style.display = 'none';
-            setCurrentIndex(0);
+            setCurrentIndex(0, false);
         }
 
         function loadPgnToBoard() {
@@ -1520,7 +1714,7 @@
                 positions = startPositions;
                 startEvalWhite = evals[0];
                 moveRecords = records;
-                setCurrentIndex(0);
+                setCurrentIndex(0, false);
 
                 // Second pass, matching index.html: analyze the position before each
                 // mistake/blunder and attach the best five-halfmove line as a branch.
@@ -1558,7 +1752,7 @@
                 moveRecords = [];
                 window.startTurn = 'w';
                 window.startMoveNum = 1;
-                setCurrentIndex(0);
+                setCurrentIndex(0, false);
                 setStatus('error', e.message);
                 document.getElementById('progress').style.display = 'none';
                 document.getElementById('moveList').innerHTML = '<p class="hint">Could not analyze that PGN.</p>';
