@@ -4,6 +4,15 @@
 Names and lines come from a parser. Descriptions were written by qwen3.8:27b-mlx from the first part of each function and are not all checked.
 Not covered: react-chat-report-viewer, src, documentation, rag_chess, example/feature/demo folders, vendored libraries, JavaScript held inside Python strings, and loadfromfen_build_textarea.js (does not parse).
 
+## Build order
+
+Proposed steps for building up from the board. Not started, and open to change.
+
+1. Board with legal moves, flip and reset
+2. Load FEN or PGN, and step forward and back
+3. Move tree with variations and comments
+4. Stockfish eval for the current position
+
 ## Files
 
 - index.html: 711
