@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Board</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 14px;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+        h1 {
+            color: #00d4ff;
+            text-align: center;
+            font-size: 20px;
+            margin: 6px 0 12px;
+        }
+        .game-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            margin-bottom: 12px;
+        }
+        .board-column {
+            flex: 0 0 420px;
+            width: 420px;
+            max-width: 420px;
+            min-width: 0;
+        }
+        #status {
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 9px 12px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            min-height: 38px;
+        }
+        .status-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #888;
+            flex-shrink: 0;
+        }
+        .status-dot.ready { background: #51cf66; }
+        .status-dot.working { background: #ffd43b; animation: pulse 1s infinite; }
+        .status-dot.error { background: #ff6b6b; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        #statusText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .board-wrap {
+            width: 100%;
+            max-width: 420px;
+            margin: 0 auto 10px;
+        }
+        #myBoard2 { width: 100%; }
+        .btn-row {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            margin: 10px 0;
+        }
+        button {
+            background: #16213e;
+            color: #eee;
+            border: 1px solid #3a3a5a;
+            border-radius: 6px;
+            padding: 8px 14px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        button:hover:not(:disabled) { border-color: #00d4ff; color: #00d4ff; }
+        button:disabled { opacity: 0.4; cursor: default; }
+        #analyzeBtn {
+            width: 100%;
+            background: #00d4ff;
+            color: #1a1a2e;
+            border: none;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 12px;
+            margin-top: 8px;
+        }
+        #analyzeBtn:hover:not(:disabled) { background: #33dcff; color: #1a1a2e; }
+        #pgnInput {
+            width: 100%;
+            min-height: 110px;
+            background: #0f0f1e;
+            color: #eee;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 10px;
+            font-family: 'SF Mono', Menlo, Consolas, monospace;
+            font-size: 13px;
+            resize: vertical;
+        }
+        #progress {
+            margin: 10px 0;
+            display: none;
+        }
+        #progressBar {
+            height: 6px;
+            background: #0f0f1e;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 6px;
+        }
+        #progressFill {
+            height: 100%;
+            width: 0%;
+            background: #00d4ff;
+            transition: width 0.2s;
+        }
+        #progressText { font-size: 12px; color: #aaa; }
+        #moveList {
+            flex: 1;
+            min-width: 220px;
+            height: 524px;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 8px;
+            overflow-y: auto;
+            font-size: 13px;
+        }
+        #moveList .hint { color: #888; text-align: center; margin: 18px 0; font-size: 13px; }
+        .move-item {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+        .move-item:hover { background: #1f2a4a; }
+        .move-item.current { background: #1f2a4a; border-color: #00d4ff; }
+        .move-item.mistake { background: rgba(255, 169, 77, 0.12); border-left: 3px solid #ffa94d; }
+        .move-item.blunder { background: rgba(255, 107, 107, 0.14); border-left: 3px solid #ff6b6b; }
+        .move-label { color: #888; min-width: 42px; font-size: 12px; }
+        .move-san { font-weight: bold; min-width: 60px; }
+        .move-eval { color: #00d4ff; font-variant-numeric: tabular-nums; }
+        .move-flag {
+            font-size: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #ffa94d;
+            color: #1a1a2e;
+        }
+        .blunder .move-flag { background: #ff6b6b; }
+        .move-best { color: #51cf66; font-size: 12px; width: 100%; padding-left: 48px; }
+
+        @media (max-width: 699px) {
+            .game-row { flex-direction: column; }
+            .board-column {
+                flex: none;
+                width: 100%;
+                max-width: 420px;
+                margin: 0 auto;
+            }
+            #moveList {
+                width: 100%;
+                min-width: 0;
+                height: auto;
+                max-height: 340px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <h1>Chess Board</h1>
+
+    <div class="game-row">
+        <div class="board-column">
+            <div id="status"><span id="statusDot" class="status-dot"></span><span id="statusText">Loading…</span></div>
+
+            <div class="board-wrap">
+                <div id="myBoard2"></div>
+            </div>
+
+            <div class="btn-row">
+                <button id="flipBtn">Flip</button>
+                <button id="resetBtn">Reset</button>
+                <button id="prevBtn" disabled>‹ Prev</button>
+                <button id="nextBtn" disabled>Next ›</button>
+            </div>
+        </div>
+
+        <div id="moveList"><p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p></div>
+    </div>
+
+    <textarea id="pgnInput" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"></textarea>
+    <button id="analyzeBtn" onclick="analyzeGame()" disabled>Analyze Game</button>
+
+    <div id="progress">
+        <div id="progressBar"><div id="progressFill"></div></div>
+        <span id="progressText"></span>
+    </div>
+
+    <script src='https://code.jquery.com/jquery-2.2.4.min.js'></script>
+    <script src='https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js'></script>
+    <script src="chess.min.js"></script>
+    <script>
+        // ========================================================================
+        // STATE
+        // ========================================================================
+
+        let positions = [new Chess().fen()];   // positions[0] = start, positions[i+1] = after move i
+        let moveRecords = [];                  // { san, label, evalWhite, swing, severity, bestMove }
+        let currentIndex = 0;
+        window.game = new Chess();
+        window.startTurn = 'w';
+        window.startMoveNum = 1;
+
+        let stockfish = null;
+        let isReady = false;
+        const DEPTH = 12;
+        const MISTAKE_THRESHOLD = 100;   // 1 pawn
+        const BLUNDER_THRESHOLD = 200;   // 2 pawns
+
+        // ========================================================================
+        // STATUS / PROGRESS
+        // ========================================================================
+
+        function setStatus(status, text) {
+            const dot = document.getElementById('statusDot');
+            const textEl = document.getElementById('statusText');
+            dot.className = 'status-dot';
+            if (status === 'ready') dot.classList.add('ready');
+            else if (status === 'working') dot.classList.add('working');
+            else if (status === 'error') dot.classList.add('error');
+            textEl.textContent = text;
+        }
+
+        function updateStatus() {
+            const game = window.game;
+            if (game.in_checkmate()) {
+                setStatus('error', game.turn() === 'w' ? 'Checkmate — Black wins' : 'Checkmate — White wins');
+                return;
+            }
+            if (game.in_stalemate()) { setStatus('ready', 'Stalemate — draw'); return; }
+            if (game.in_draw()) { setStatus('ready', 'Draw'); return; }
+            const turn = game.turn() === 'w' ? 'White' : 'Black';
+            if (game.in_check()) setStatus('ready', turn + ' to move — check');
+            else setStatus('ready', turn + ' to move');
+        }
+
+        function setProgress(frac, text) {
+            const bar = document.getElementById('progress');
+            bar.style.display = 'block';
+            document.getElementById('progressFill').style.width = Math.round(frac * 100) + '%';
+            document.getElementById('progressText').textContent = text;
+        }
+
+        // ========================================================================
+        // BOARD
+        // ========================================================================
+
+        window.board2 = Chessboard('myBoard2', {
+            draggable: true,
+            dropOffBoard: 'snapback',
+            position: 'start',
+            pieceTheme: 'img/chesspieces/wikipedia/{piece}.png',
+            onDrop: handleBoardDrop,
+            onSnapEnd: () => window.board2.position(positions[currentIndex])
+        });
+
+        function resizeBoardLayout() {
+            if (!window.board2) return;
+            window.board2.resize();
+            const list = document.getElementById('moveList');
+            if (window.matchMedia('(max-width: 699px)').matches) {
+                list.style.height = '';
+            } else {
+                list.style.height = document.querySelector('.board-column').offsetHeight + 'px';
+            }
+        }
+
+        window.addEventListener('resize', resizeBoardLayout);
+        requestAnimationFrame(resizeBoardLayout);
+
+        function handleBoardDrop(source, target) {
+            if (!target) return 'snapback';
+            const temp = new Chess(positions[currentIndex]);
+            const move = temp.move({ from: source, to: target, promotion: 'q' });
+            if (!move) return 'snapback';
+
+            // Replaying the recorded next move keeps the rest of the game and its evals.
+            if (positions[currentIndex + 1] === temp.fen()) {
+                setCurrentIndex(currentIndex + 1);
+                return;
+            }
+
+            const isWhite = (currentIndex % 2 === 0) === (window.startTurn === 'w');
+            const moveNum = window.startMoveNum + Math.floor((currentIndex + (window.startTurn === 'b' ? 1 : 0)) / 2);
+            const label = isWhite ? `${moveNum}.` : `${moveNum}...`;
+
+            positions = positions.slice(0, currentIndex + 1);
+            positions.push(temp.fen());
+            moveRecords = moveRecords.slice(0, currentIndex);
+            moveRecords.push({ san: move.san, label, evalWhite: null, swing: null, severity: null, bestMove: null });
+            currentIndex++;
+            window.game = temp;
+            window.board2.position(temp.fen());
+            renderMoveList();
+            updateStatus();
+            updateNavButtons();
+        }
+
+        function setCurrentIndex(idx) {
+            currentIndex = Math.max(0, Math.min(idx, positions.length - 1));
+            window.game = new Chess(positions[currentIndex]);
+            window.board2.position(positions[currentIndex]);
+            renderMoveList();
+            keepCurrentMoveVisible();
+            updateStatus();
+            updateNavButtons();
+        }
+
+        function keepCurrentMoveVisible() {
+            const list = document.getElementById('moveList');
+            const current = list.querySelector('.move-item.current');
+            if (!current) return;
+
+            const listRect = list.getBoundingClientRect();
+            const currentRect = current.getBoundingClientRect();
+            const visibleTop = listRect.top + list.clientTop;
+            const visibleBottom = visibleTop + list.clientHeight;
+            if (currentRect.top < visibleTop) {
+                list.scrollTop += currentRect.top - visibleTop;
+            } else if (currentRect.bottom > visibleBottom) {
+                list.scrollTop += currentRect.bottom - visibleBottom;
+            }
+        }
+
+        function updateNavButtons() {
+            document.getElementById('prevBtn').disabled = currentIndex <= 0;
+            document.getElementById('nextBtn').disabled = currentIndex >= positions.length - 1;
+        }
+
+        document.getElementById('flipBtn').addEventListener('click', () => window.board2.flip());
+        document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0));
+        document.getElementById('prevBtn').addEventListener('click', () => setCurrentIndex(currentIndex - 1));
+        document.getElementById('nextBtn').addEventListener('click', () => setCurrentIndex(currentIndex + 1));
+
+        document.addEventListener('keydown', (e) => {
+            const t = e.target;
+            if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
+            if (e.key === 'ArrowLeft') { e.preventDefault(); setCurrentIndex(currentIndex - 1); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); setCurrentIndex(currentIndex + 1); }
+        });
+
+        // ========================================================================
+        // MOVE LIST
+        // ========================================================================
+
+        function formatEval(cp) {
+            if (cp === null || cp === undefined) return '—';
+            if (Math.abs(cp) >= 9000) {
+                if (Math.abs(cp) === 10000) return 'Mate';
+                const mates = 10000 - Math.abs(cp);
+                return (cp > 0 ? '+M' : '-M') + mates;
+            }
+            return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
+        }
+
+        function renderMoveList() {
+            const list = document.getElementById('moveList');
+            if (moveRecords.length === 0) {
+                list.innerHTML = '<p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p>';
+                return;
+            }
+            let html = '';
+            moveRecords.forEach((m, i) => {
+                const cls = m.severity === 'BLUNDER' ? 'blunder' : m.severity === 'MISTAKE' ? 'mistake' : '';
+                const current = (i === currentIndex - 1) ? ' current' : '';
+                html += `<div class="move-item ${cls}${current}" data-index="${i}">` +
+                    `<span class="move-label">${m.label}</span>` +
+                    `<span class="move-san">${m.san}</span>` +
+                    `<span class="move-eval">${formatEval(m.evalWhite)}</span>` +
+                    (m.severity ? `<span class="move-flag">${m.severity === 'BLUNDER' ? 'Blunder' : 'Mistake'}</span>` : '') +
+                    (m.severity && m.bestMove ? `<span class="move-best">Best: ${m.bestMove}</span>` : '') +
+                    `</div>`;
+            });
+            list.innerHTML = html;
+            list.querySelectorAll('.move-item').forEach(el => {
+                el.addEventListener('click', () => setCurrentIndex(parseInt(el.dataset.index, 10) + 1));
+            });
+        }
+
+        // ========================================================================
+        // STOCKFISH
+        // ========================================================================
+
+        function initStockfish() {
+            try {
+                stockfish = new Worker('src/stockfish-17.1-lite-single-03e3232.js');
+                stockfish.onmessage = (e) => {
+                    const line = e.data;
+                    if (line === 'uciok') {
+                        stockfish.postMessage('setoption name Use NNUE value true');
+                        stockfish.postMessage('isready');
+                    } else if (line === 'readyok') {
+                        isReady = true;
+                        document.getElementById('analyzeBtn').disabled = false;
+                        updateStatus();
+                    }
+                };
+                stockfish.onerror = (e) => {
+                    console.error('Stockfish error:', e);
+                    isReady = false;
+                    stockfish.terminate();
+                    stockfish = null;
+                    setTimeout(initStockfish, 500);
+                };
+                stockfish.postMessage('uci');
+            } catch (e) {
+                setStatus('error', 'Failed to load engine');
+            }
+        }
+
+        // Analyze one position on a specific pool worker.
+        // Captures the PV (UCI moves) at the deepest depth.
+        // Never rejects — on timeout it resolves with whatever depth was reached.
+        function analyzePositionOn(worker, fen, targetDepth) {
+            return new Promise((resolve) => {
+                let finalEval = 0, currentDepth = 0, pvUci = [], resolved = false;
+
+                const finish = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    clearTimeout(timeoutId);
+                    worker.removeEventListener('message', handler);
+                    resolve({ evaluation: finalEval, depth: currentDepth, pvUci });
+                };
+
+                const handler = (e) => {
+                    const line = e.data;
+                    if (line.startsWith('info') && line.includes('score')) {
+                        const depthMatch = line.match(/\bdepth (\d+)/);
+                        const scoreMatch = line.match(/score (cp|mate) (-?\d+)/);
+                        const pvMatch = line.match(/\spv\s+(.+)/);
+                        if (depthMatch && scoreMatch) {
+                            const depth = parseInt(depthMatch[1]);
+                            const scoreValue = parseInt(scoreMatch[2]);
+                            if (depth >= currentDepth) {
+                                currentDepth = depth;
+                                finalEval = scoreMatch[1] === 'mate'
+                                    ? (scoreValue > 0 ? 10000 - scoreValue : -10000 - scoreValue)
+                                    : scoreValue;
+                                if (pvMatch) pvUci = pvMatch[1].split(' ');
+                            }
+                        }
+                    }
+                    if (line.startsWith('bestmove')) finish();
+                };
+
+                worker.addEventListener('message', handler);
+                worker.postMessage('position fen ' + fen);
+                worker.postMessage('go depth ' + targetDepth);
+
+                const timeoutId = setTimeout(() => {
+                    if (resolved) return;
+                    worker.postMessage('stop');
+                    setTimeout(finish, 300);
+                }, 8000);
+            });
+        }
+
+        function uciToSan(fen, uci) {
+            try {
+                const c = new Chess(fen);
+                const move = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+                return move ? move.san : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // ========================================================================
+        // PGN SANITIZE
+        // ========================================================================
+
+        /**
+         * Strip embedded annotations from a PGN so chess.js load_pgn can parse it:
+         * { … } comments, ( … ) variations (nested), $n NAG codes, and
+         * ?! / ? / ?? glyphs. Also truncates at the first result token so a
+         * doubled/multi-game paste only analyzes the first game.
+         */
+        function sanitizePgnForEngine(pgn) {
+            // Split headers from movetext at the first blank line
+            let headers = '', body = pgn;
+            const parts = pgn.split(/\r?\n\s*\r?\n/);
+            if (parts.length > 1 && parts[0].trim().startsWith('[')) {
+                headers = parts[0];
+                body = parts.slice(1).join('\n\n');
+            }
+            body = body.replace(/\{[^}]*\}|;[^\r\n]*/g, ' ');   // { } and ; comments
+            body = body.replace(/\$\d+/g, ' ');               // NAG codes
+            while (/\([^()]*\)/.test(body)) {                 // variations, innermost first
+                body = body.replace(/\([^()]*\)/g, ' ');
+            }
+            body = body.replace(/[!?]/g, '');                 // glyphs (never valid SAN chars)
+            // Truncate everything after the first game-result token
+            const resultMatch = body.match(/\s(1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/);
+            if (resultMatch) body = body.slice(0, resultMatch.index + resultMatch[0].length);
+            body = body.replace(/\s+/g, ' ').trim();
+            return (headers ? headers.trim() + '\n\n' : '') + body;
+        }
+
+        // Fallback cleanPgn (used when AnalysisChess module is unavailable)
+        function cleanPgn(pgn) {
+            let cleaned = pgn.replace(/\{[^}]*\}|;[^\r\n]*/g, '');
+            cleaned = cleaned.replace(/\$\d+/g, '');
+            cleaned = cleaned.replace(/\([^)]*\)/g, '');
+            cleaned = cleaned.replace(/\[%[^\]]*\]/g, '');
+            cleaned = cleaned.replace(/\s+/g, ' ').trim();
+            return cleaned;
+        }
+
+        // ========================================================================
+        // ANALYZE
+        // ========================================================================
+
+        async function analyzeGame() {
+            let pgn = document.getElementById('pgnInput').value.trim();
+            if (!pgn) {
+                setStatus('error', 'Please enter a PGN');
+                return;
+            }
+            if (!isReady) {
+                setStatus('error', 'Engine not ready yet — wait for Stockfish');
+                return;
+            }
+
+            // From Position PGNs: grab the [FEN "..."] start position before the
+            // header strip below removes it.
+            const fenHdr = pgn.match(/\[FEN\s+"([^"]+)"\]/);
+            const startFen = fenHdr ? fenHdr[1] : null;
+
+            // Strip annotations, then headers (FEN already captured)
+            pgn = sanitizePgnForEngine(pgn);
+            pgn = pgn.replace(/\[[^\]]*\]\s*/g, '').trim();
+            pgn = cleanPgn(pgn);
+
+            const btn = document.getElementById('analyzeBtn');
+            btn.disabled = true;
+            setProgress(0, 'Preparing…');
+            document.getElementById('moveList').innerHTML = '<p class="hint">Analyzing…</p>';
+            setStatus('working', 'Analyzing…');
+
+            try {
+                // Parse movetext (main line only), capturing FENs as we replay
+                const chess = new Chess();
+                if (startFen) {
+                    if (!chess.load(startFen)) throw new Error('Invalid PGN: bad [FEN] start position');
+                }
+                const tokens = pgn.replace(/\d+\.(\.\.)?/g, '').trim().split(/\s+/)
+                    .map(token => token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O'))
+                    .filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+
+                const startPositions = [chess.fen()];
+                const moves = [];
+                for (let i = 0; i < tokens.length; i++) {
+                    const move = chess.move(tokens[i]);
+                    if (!move) throw new Error('Invalid PGN: failed at "' + tokens[i] + '" (move ' + (i + 1) + ')');
+                    moves.push(move.san);
+                    startPositions.push(chess.fen());
+                }
+                if (moves.length === 0) throw new Error('Invalid PGN: no moves found');
+
+                window.startTurn = startFen ? startFen.split(' ')[1] : 'w';
+                window.startMoveNum = startFen ? (parseInt(startFen.split(' ')[5], 10) || 1) : 1;
+
+                // Evaluate every position (start + after each move)
+                const evals = new Array(startPositions.length);
+                const pvs = new Array(startPositions.length);
+                for (let i = 0; i < startPositions.length; i++) {
+                    setProgress((i + 0.5) / startPositions.length,
+                        `Analyzing position ${i + 1}/${startPositions.length} (depth ${DEPTH})…`);
+                    const sf = await analyzePositionOn(stockfish, startPositions[i], DEPTH);
+                    const turn = startPositions[i].split(' ')[1];
+                    evals[i] = turn === 'w' ? sf.evaluation : -sf.evaluation;
+                    pvs[i] = sf.pvUci;
+                }
+
+                // Swings and severity flags, in game order (White's perspective)
+                const records = [];
+                let prevEval = evals[0];
+                for (let i = 0; i < moves.length; i++) {
+                    const isWhite = (i % 2 === 0) === (window.startTurn === 'w');
+                    const moveNum = window.startMoveNum + Math.floor((i + (window.startTurn === 'b' ? 1 : 0)) / 2);
+                    const label = isWhite ? `${moveNum}.` : `${moveNum}...`;
+                    const currentEval = evals[i + 1];
+                    const swing = isWhite ? currentEval - prevEval : prevEval - currentEval;
+
+                    let severity = null;
+                    if (swing <= -BLUNDER_THRESHOLD) severity = 'BLUNDER';
+                    else if (swing <= -MISTAKE_THRESHOLD) severity = 'MISTAKE';
+
+                    let bestMove = null;
+                    if (severity && pvs[i] && pvs[i].length > 0) {
+                        bestMove = uciToSan(startPositions[i], pvs[i][0]);
+                    }
+
+                    records.push({ san: moves[i], label, evalWhite: currentEval, swing, severity, bestMove });
+                    prevEval = currentEval;
+                }
+
+                positions = startPositions;
+                moveRecords = records;
+                setCurrentIndex(0);
+                setProgress(1, `Analysis complete — ${moves.length} move${moves.length === 1 ? '' : 's'}`);
+            } catch (e) {
+                positions = [new Chess().fen()];
+                moveRecords = [];
+                window.startTurn = 'w';
+                window.startMoveNum = 1;
+                setCurrentIndex(0);
+                setStatus('error', e.message);
+                document.getElementById('progress').style.display = 'none';
+                document.getElementById('moveList').innerHTML = '<p class="hint">Could not analyze that PGN.</p>';
+            } finally {
+                btn.disabled = false;
+            }
+        }
+
+        // ========================================================================
+        // INIT
+        // ========================================================================
+
+        initStockfish();
+        updateStatus();
+        updateNavButtons();
+    </script>
+</body>
+</html>
