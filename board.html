@@ -92,6 +92,74 @@
             margin-top: 8px;
         }
         #analyzeBtn:hover:not(:disabled) { background: #33dcff; color: #1a1a2e; }
+        .chesscom-import-bar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+        }
+        .chesscom-import-bar label { font-size: 14px; font-weight: bold; }
+        #chesscom-username {
+            flex: 1;
+            min-width: 150px;
+            background: #0f0f1e;
+            color: #eee;
+            border: 1px solid #3a3a5a;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-size: 14px;
+        }
+        #num-games, #game-dropdown {
+            background: #0f0f1e;
+            color: #eee;
+            border: 1px solid #3a3a5a;
+            border-radius: 6px;
+            padding: 8px;
+            font-size: 14px;
+        }
+        #game-selection-container {
+            display: none;
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+        }
+        #game-selection-container label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 13px;
+            color: #aaa;
+        }
+        #game-dropdown { width: 100%; }
+        #game-details { margin-top: 8px; font-size: 12px; color: #bbb; }
+        #game-details p { margin: 3px 0; }
+        .chesscom-message {
+            margin-bottom: 10px;
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            background: #16213e;
+            border: 1px solid #3a3a5a;
+        }
+        .chesscom-message.success { color: #51cf66; border-color: #51cf66; }
+        .chesscom-message.error { color: #ff6b6b; border-color: #ff6b6b; }
+        .chesscom-message.info { color: #00d4ff; }
+        .chesscom-spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #555;
+            border-top-color: #00d4ff;
+            border-radius: 50%;
+            animation: chesscom-spin 0.8s linear infinite;
+        }
+        @keyframes chesscom-spin { to { transform: rotate(360deg); } }
         #pgnInput {
             width: 100%;
             min-height: 110px;
@@ -199,7 +267,27 @@
             </div>
         </div>
 
-        <div id="moveList"><p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p></div>
+        <div id="moveList" tabindex="0"><p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p></div>
+    </div>
+
+    <div class="chesscom-import-bar" id="chesscom-import-bar">
+        <label for="chesscom-username">Chess.com:</label>
+        <input type="text" id="chesscom-username" placeholder="Enter username" autocomplete="username">
+        <select id="num-games" class="num-games-select" aria-label="Number of games">
+            <option value="5" selected>5 games</option>
+            <option value="10">10 games</option>
+            <option value="15">15 games</option>
+            <option value="20">20 games</option>
+        </select>
+        <button type="button" id="fetch-games-btn" onclick="fetchChesscomGames()">📥 Fetch Games</button>
+    </div>
+
+    <div class="game-selection-container" id="game-selection-container">
+        <label for="game-dropdown">Select a game to load:</label>
+        <select id="game-dropdown" onchange="loadSelectedGame()">
+            <option value="">-- Select a game --</option>
+        </select>
+        <div id="game-details"></div>
     </div>
 
     <textarea id="pgnInput" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"></textarea>
@@ -227,9 +315,260 @@
 
         let stockfish = null;
         let isReady = false;
+        let isAnalyzing = false;
         const DEPTH = 12;
         const MISTAKE_THRESHOLD = 100;   // 1 pawn
         const BLUNDER_THRESHOLD = 200;   // 2 pawns
+
+        // ========================================================================
+        // CHESS.COM GAME FETCHER
+        // ========================================================================
+
+        let fetchedGames = {};
+
+        function validateUsername(username) {
+            return /^[a-zA-Z0-9_]{3,25}$/.test(username);
+        }
+
+        function extractPgnMoves(pgnText) {
+            const moveLines = [];
+            for (const line of pgnText.split('\n')) {
+                const trimmed = line.trim();
+                if (!trimmed || trimmed.startsWith('[')) continue;
+                moveLines.push(trimmed);
+            }
+
+            return moveLines.join(' ')
+                .replace(/\{[^}]*\}/g, '')
+                .replace(/\([^)]*\)/g, '')
+                .replace(/\[%[^\]]*\]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function extractOpeningFromPgn(pgnText) {
+            const ecoMatch = pgnText.match(/\[ECO\s+"([^"]+)"\]/);
+            const eco = ecoMatch ? ecoMatch[1] : '';
+            const openingMatch = pgnText.match(/\[Opening\s+"([^"]+)"\]/);
+            if (openingMatch && openingMatch[1] !== 'Unknown') {
+                return { eco, opening: openingMatch[1] };
+            }
+
+            const ecoUrlMatch = pgnText.match(/\[ECOUrl\s+"([^"]+)"\]/);
+            if (ecoUrlMatch && ecoUrlMatch[1].includes('/openings/')) {
+                let openingPart = ecoUrlMatch[1].split('/openings/')[1];
+                openingPart = openingPart.replace(/\.\.\..*$/, '');
+                openingPart = openingPart.replace(/-\d+\..*$/, '');
+                const openingName = openingPart.replace(/-/g, ' ');
+                if (openingName && openingName !== 'Undefined') {
+                    return { eco, opening: openingName };
+                }
+            }
+
+            return { eco, opening: '' };
+        }
+
+        function formatGameDate(timestamp) {
+            if (!timestamp) return 'Unknown';
+            return new Date(timestamp * 1000).toLocaleDateString('en-US', {
+                month: 'short', day: 'numeric'
+            });
+        }
+
+        function showChesscomMessage(message, type) {
+            clearChesscomMessages();
+            const div = document.createElement('div');
+            div.className = 'chesscom-message ' + type;
+            div.textContent = message;
+            const importBar = document.getElementById('chesscom-import-bar');
+            importBar.parentNode.insertBefore(div, importBar.nextSibling);
+            setTimeout(() => div.remove(), 5000);
+        }
+
+        function clearChesscomMessages() {
+            document.querySelectorAll('.chesscom-message').forEach(el => el.remove());
+        }
+
+        async function fetchChesscomGames() {
+            const usernameInput = document.getElementById('chesscom-username');
+            const fetchBtn = document.getElementById('fetch-games-btn');
+            const gameSelectionContainer = document.getElementById('game-selection-container');
+            const gameDropdown = document.getElementById('game-dropdown');
+            const numGamesSelect = document.getElementById('num-games');
+            const username = usernameInput.value.trim().toLowerCase();
+            const numGames = parseInt(numGamesSelect.value, 10);
+
+            if (!username) {
+                showChesscomMessage('Please enter a Chess.com username', 'error');
+                return;
+            }
+            if (!validateUsername(username)) {
+                showChesscomMessage('Invalid username format. Use 3-25 alphanumeric characters or underscores.', 'error');
+                return;
+            }
+
+            try {
+                localStorage.setItem('chesscomUsername', username);
+            } catch (e) {
+                // The fetch still works when browser storage is unavailable.
+            }
+
+            clearChesscomMessages();
+            fetchedGames = {};
+            gameDropdown.innerHTML = '<option value="">-- Select a game --</option>';
+            document.getElementById('game-details').innerHTML = '';
+            gameSelectionContainer.style.display = 'none';
+            fetchBtn.disabled = true;
+            fetchBtn.innerHTML = '<span class="chesscom-spinner"></span> Fetching...';
+
+            try {
+                const headers = { 'Accept': 'application/json' };
+                let gamesList = [];
+                const archivesResp = await fetch(
+                    `https://api.chess.com/pub/player/${username}/games/archives`,
+                    { headers }
+                );
+
+                if (archivesResp.status === 404) {
+                    throw new Error('User not found on Chess.com. Check the username and try again.');
+                }
+                if (!archivesResp.ok) throw new Error('Failed to fetch Chess.com archives.');
+
+                const archivesData = await archivesResp.json();
+                const archiveUrls = (archivesData.archives || []).slice().reverse();
+                for (const url of archiveUrls) {
+                    if (gamesList.length >= numGames) break;
+                    try {
+                        const response = await fetch(url, { headers });
+                        if (!response.ok) continue;
+                        const data = await response.json();
+                        gamesList = gamesList.concat((data.games || []).slice().reverse());
+                    } catch (e) {
+                        // Skip a failed month and continue with the other archives.
+                    }
+                }
+
+                if (gamesList.length === 0) {
+                    showChesscomMessage('No games found for this user.', 'info');
+                    return;
+                }
+
+                gamesList.sort((a, b) => (b.end_time || 0) - (a.end_time || 0));
+                const recentGames = gamesList.slice(0, numGames);
+                for (let idx = 0; idx < recentGames.length; idx++) {
+                    const game = recentGames[idx];
+                    if (!game.pgn || game.rules !== 'chess') continue;
+
+                    const white = game.white || {};
+                    const black = game.black || {};
+                    const whiteUsername = white.username || 'Unknown';
+                    const blackUsername = black.username || 'Unknown';
+                    const whiteResult = white.result || '';
+                    const blackResult = black.result || '';
+                    let opponent, resultDisplay, playerColor;
+
+                    if (username === whiteUsername.toLowerCase()) {
+                        opponent = blackUsername;
+                        playerColor = 'White';
+                        if (whiteResult === 'win') resultDisplay = 'Win';
+                        else if (blackResult === 'win') resultDisplay = 'Loss';
+                        else resultDisplay = 'Draw';
+                    } else {
+                        opponent = whiteUsername;
+                        playerColor = 'Black';
+                        if (blackResult === 'win') resultDisplay = 'Win';
+                        else if (whiteResult === 'win') resultDisplay = 'Loss';
+                        else resultDisplay = 'Draw';
+                    }
+
+                    const timeClass = game.time_class || 'unknown';
+                    const label = `Game ${idx + 1}: vs ${opponent} (${resultDisplay} as ${playerColor}) - ${timeClass} - ${formatGameDate(game.end_time)}`;
+                    const openingInfo = extractOpeningFromPgn(game.pgn);
+                    fetchedGames[label] = {
+                        pgn: extractPgnMoves(game.pgn),
+                        fullPgn: game.pgn,
+                        metadata: {
+                            white: whiteUsername,
+                            black: blackUsername,
+                            white_rating: white.rating || '?',
+                            black_rating: black.rating || '?',
+                            result: resultDisplay,
+                            player_color: playerColor,
+                            time_class: timeClass,
+                            time_control: game.time_control || '',
+                            url: game.url || '',
+                            end_time: game.end_time,
+                            eco: openingInfo.eco,
+                            opening: openingInfo.opening
+                        }
+                    };
+                }
+
+                const labels = Object.keys(fetchedGames);
+                if (labels.length === 0) {
+                    showChesscomMessage('No valid games found (games may be missing PGN data).', 'info');
+                    return;
+                }
+                for (const label of labels) {
+                    const option = document.createElement('option');
+                    option.value = label;
+                    option.textContent = label;
+                    gameDropdown.appendChild(option);
+                }
+
+                gameSelectionContainer.style.display = 'block';
+                showChesscomMessage(`Found ${labels.length} recent games!`, 'success');
+            } catch (error) {
+                showChesscomMessage(error.message || 'Failed to fetch games. Please try again.', 'error');
+                gameSelectionContainer.style.display = 'none';
+            } finally {
+                fetchBtn.disabled = false;
+                fetchBtn.innerHTML = '📥 Fetch Games';
+            }
+        }
+
+        function loadSelectedGame() {
+            const gameDropdown = document.getElementById('game-dropdown');
+            const gameDetails = document.getElementById('game-details');
+            const selectedLabel = gameDropdown.value;
+            if (!selectedLabel || !fetchedGames[selectedLabel]) {
+                gameDetails.innerHTML = '';
+                return;
+            }
+
+            const game = fetchedGames[selectedLabel];
+            const meta = game.metadata;
+            gameDetails.innerHTML = '';
+            const details = [
+                ['White', `${meta.white} (${meta.white_rating})`],
+                ['Black', `${meta.black} (${meta.black_rating})`]
+            ];
+            if (meta.eco || meta.opening) {
+                details.push(['Opening', `${meta.eco ? meta.eco + ' ' : ''}${meta.opening || ''}`]);
+            }
+            details.push(
+                ['Time Control', `${meta.time_class} (${meta.time_control})`],
+                ['Result', meta.result]
+            );
+            for (const [label, value] of details) {
+                const p = document.createElement('p');
+                const strong = document.createElement('strong');
+                strong.textContent = label + ': ';
+                p.appendChild(strong);
+                p.appendChild(document.createTextNode(value));
+                gameDetails.appendChild(p);
+            }
+
+            document.getElementById('pgnInput').value = game.fullPgn;
+            try {
+                applyPgnStringToBoard(game.fullPgn);
+                window.board2.orientation(meta.player_color === 'Black' ? 'black' : 'white');
+                document.getElementById('moveList').focus({ preventScroll: true });
+                analyzeGame();
+            } catch (error) {
+                setStatus('error', error.message || 'Could not load that game.');
+            }
+        }
 
         // ========================================================================
         // STATUS / PROGRESS
@@ -360,7 +699,11 @@
             const t = e.target;
             if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
             if (e.key === 'ArrowLeft') { e.preventDefault(); setCurrentIndex(currentIndex - 1); }
-            else if (e.key === 'ArrowRight') { e.preventDefault(); setCurrentIndex(currentIndex + 1); }
+            else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                document.getElementById('moveList').focus({ preventScroll: true });
+                setCurrentIndex(currentIndex + 1);
+            }
         });
 
         // ========================================================================
@@ -532,11 +875,72 @@
         }
 
         // ========================================================================
+        // PGN LOADING (NO ENGINE)
+        // ========================================================================
+
+        function parsePgnMainLine(pgn) {
+            const fenHdr = pgn.match(/\[FEN\s+"([^"]+)"\]/);
+            const startFen = fenHdr ? fenHdr[1] : null;
+
+            let cleaned = sanitizePgnForEngine(pgn);
+            cleaned = cleaned.replace(/\[[^\]]*\]\s*/g, '').trim();
+            cleaned = cleanPgn(cleaned);
+
+            const chess = new Chess();
+            if (startFen && !chess.load(startFen)) {
+                throw new Error('Invalid PGN: bad [FEN] start position');
+            }
+            const tokens = cleaned.replace(/\d+\.(\.\.)?/g, '').trim().split(/\s+/)
+                .map(token => token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O'))
+                .filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
+
+            const startPositions = [chess.fen()];
+            const moves = [];
+            for (let i = 0; i < tokens.length; i++) {
+                const move = chess.move(tokens[i]);
+                if (!move) throw new Error('Invalid PGN: failed at "' + tokens[i] + '" (move ' + (i + 1) + ')');
+                moves.push(move.san);
+                startPositions.push(chess.fen());
+            }
+            if (moves.length === 0) throw new Error('Invalid PGN: no moves found');
+
+            return {
+                startFen,
+                startPositions,
+                moves,
+                startTurn: startFen ? startFen.split(' ')[1] : 'w',
+                startMoveNum: startFen ? (parseInt(startFen.split(' ')[5], 10) || 1) : 1
+            };
+        }
+
+        function applyPgnStringToBoard(pgnString) {
+            const parsed = parsePgnMainLine(pgnString);
+            window.startTurn = parsed.startTurn;
+            window.startMoveNum = parsed.startMoveNum;
+            positions = parsed.startPositions;
+            moveRecords = parsed.moves.map((san, i) => {
+                const isWhite = (i % 2 === 0) === (parsed.startTurn === 'w');
+                const moveNum = parsed.startMoveNum + Math.floor((i + (parsed.startTurn === 'b' ? 1 : 0)) / 2);
+                return {
+                    san,
+                    label: isWhite ? `${moveNum}.` : `${moveNum}...`,
+                    evalWhite: null,
+                    swing: null,
+                    severity: null,
+                    bestMove: null
+                };
+            });
+            document.getElementById('progress').style.display = 'none';
+            setCurrentIndex(0);
+        }
+
+        // ========================================================================
         // ANALYZE
         // ========================================================================
 
         async function analyzeGame() {
-            let pgn = document.getElementById('pgnInput').value.trim();
+            if (isAnalyzing) return;
+            const pgn = document.getElementById('pgnInput').value.trim();
             if (!pgn) {
                 setStatus('error', 'Please enter a PGN');
                 return;
@@ -546,44 +950,24 @@
                 return;
             }
 
-            // From Position PGNs: grab the [FEN "..."] start position before the
-            // header strip below removes it.
-            const fenHdr = pgn.match(/\[FEN\s+"([^"]+)"\]/);
-            const startFen = fenHdr ? fenHdr[1] : null;
-
-            // Strip annotations, then headers (FEN already captured)
-            pgn = sanitizePgnForEngine(pgn);
-            pgn = pgn.replace(/\[[^\]]*\]\s*/g, '').trim();
-            pgn = cleanPgn(pgn);
-
+            isAnalyzing = true;
             const btn = document.getElementById('analyzeBtn');
+            const gameDropdown = document.getElementById('game-dropdown');
+            const fetchBtn = document.getElementById('fetch-games-btn');
             btn.disabled = true;
+            gameDropdown.disabled = true;
+            fetchBtn.disabled = true;
             setProgress(0, 'Preparing…');
             document.getElementById('moveList').innerHTML = '<p class="hint">Analyzing…</p>';
             setStatus('working', 'Analyzing…');
 
             try {
-                // Parse movetext (main line only), capturing FENs as we replay
-                const chess = new Chess();
-                if (startFen) {
-                    if (!chess.load(startFen)) throw new Error('Invalid PGN: bad [FEN] start position');
-                }
-                const tokens = pgn.replace(/\d+\.(\.\.)?/g, '').trim().split(/\s+/)
-                    .map(token => token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O'))
-                    .filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
-
-                const startPositions = [chess.fen()];
-                const moves = [];
-                for (let i = 0; i < tokens.length; i++) {
-                    const move = chess.move(tokens[i]);
-                    if (!move) throw new Error('Invalid PGN: failed at "' + tokens[i] + '" (move ' + (i + 1) + ')');
-                    moves.push(move.san);
-                    startPositions.push(chess.fen());
-                }
-                if (moves.length === 0) throw new Error('Invalid PGN: no moves found');
-
-                window.startTurn = startFen ? startFen.split(' ')[1] : 'w';
-                window.startMoveNum = startFen ? (parseInt(startFen.split(' ')[5], 10) || 1) : 1;
+                // Parse the same main line used by the no-engine board loader.
+                const parsed = parsePgnMainLine(pgn);
+                const startPositions = parsed.startPositions;
+                const moves = parsed.moves;
+                window.startTurn = parsed.startTurn;
+                window.startMoveNum = parsed.startMoveNum;
 
                 // Evaluate every position (start + after each move)
                 const evals = new Array(startPositions.length);
@@ -634,7 +1018,10 @@
                 document.getElementById('progress').style.display = 'none';
                 document.getElementById('moveList').innerHTML = '<p class="hint">Could not analyze that PGN.</p>';
             } finally {
+                isAnalyzing = false;
                 btn.disabled = false;
+                gameDropdown.disabled = false;
+                fetchBtn.disabled = false;
             }
         }
 
@@ -645,6 +1032,16 @@
         initStockfish();
         updateStatus();
         updateNavButtons();
+
+        try {
+            const savedUsername = localStorage.getItem('chesscomUsername');
+            if (savedUsername) document.getElementById('chesscom-username').value = savedUsername;
+        } catch (e) {
+            // Ignore unavailable browser storage.
+        }
+        document.getElementById('chesscom-username').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') fetchChesscomGames();
+        });
     </script>
 </body>
 </html>
