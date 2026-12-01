@@ -230,6 +230,24 @@
         }
         .blunder .move-flag { background: #ff6b6b; }
         .move-best { color: #51cf66; font-size: 12px; width: 100%; padding-left: 48px; }
+        .move-variations { width: 100%; padding-left: 48px; display: grid; gap: 4px; }
+        .variation-line {
+            padding: 3px 6px;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: #b9b9d0;
+            font-family: 'SF Mono', Menlo, Consolas, monospace;
+            font-size: 11px;
+            line-height: 1.45;
+            text-align: left;
+            white-space: normal;
+        }
+        .variation-line:hover:not(:disabled), .variation-line.current {
+            background: #1f2a4a;
+            color: #00d4ff;
+        }
+        #moveList.locked { pointer-events: none; }
 
         @media (max-width: 699px) {
             .game-row { flex-direction: column; }
@@ -307,8 +325,9 @@
         // ========================================================================
 
         let positions = [new Chess().fen()];   // positions[0] = start, positions[i+1] = after move i
-        let moveRecords = [];                  // { san, label, evalWhite, swing, severity, bestMove }
+        let moveRecords = [];                  // { san, label, evalWhite, swing, severity, bestMove, variations }
         let currentIndex = 0;
+        let activeVariation = null;             // { moveIndex, variationIndex, step }
         window.game = new Chess();
         window.startTurn = 'w';
         window.startMoveNum = 1;
@@ -317,6 +336,7 @@
         let isReady = false;
         let isAnalyzing = false;
         const DEPTH = 12;
+        const VARIATION_LENGTH = 5;             // halfmoves, matching index.html
         const MISTAKE_THRESHOLD = 100;   // 1 pawn
         const BLUNDER_THRESHOLD = 200;   // 2 pawns
 
@@ -522,7 +542,7 @@
                 showChesscomMessage(error.message || 'Failed to fetch games. Please try again.', 'error');
                 gameSelectionContainer.style.display = 'none';
             } finally {
-                fetchBtn.disabled = false;
+                fetchBtn.disabled = isAnalyzing;
                 fetchBtn.innerHTML = '📥 Fetch Games';
             }
         }
@@ -614,7 +634,7 @@
             position: 'start',
             pieceTheme: 'img/chesspieces/wikipedia/{piece}.png',
             onDrop: handleBoardDrop,
-            onSnapEnd: () => window.board2.position(positions[currentIndex])
+            onSnapEnd: () => window.board2.position(getCurrentFen())
         });
 
         function resizeBoardLayout() {
@@ -631,9 +651,30 @@
         window.addEventListener('resize', resizeBoardLayout);
         requestAnimationFrame(resizeBoardLayout);
 
+        function getActiveVariation() {
+            if (!activeVariation) return null;
+            const record = moveRecords[activeVariation.moveIndex];
+            const variation = record && record.variations && record.variations[activeVariation.variationIndex];
+            return variation || null;
+        }
+
+        function getCurrentFen() {
+            const variation = getActiveVariation();
+            return variation ? variation.positions[activeVariation.step] : positions[currentIndex];
+        }
+
+        function showCurrentPosition() {
+            window.game = new Chess(getCurrentFen());
+            window.board2.position(getCurrentFen());
+            renderMoveList();
+            keepCurrentMoveVisible();
+            updateStatus();
+            updateNavButtons();
+        }
+
         function handleBoardDrop(source, target) {
-            if (!target) return 'snapback';
-            const temp = new Chess(positions[currentIndex]);
+            if (!target || isAnalyzing || activeVariation) return 'snapback';
+            const temp = new Chess(getCurrentFen());
             const move = temp.move({ from: source, to: target, promotion: 'q' });
             if (!move) return 'snapback';
 
@@ -650,29 +691,88 @@
             positions = positions.slice(0, currentIndex + 1);
             positions.push(temp.fen());
             moveRecords = moveRecords.slice(0, currentIndex);
-            moveRecords.push({ san: move.san, label, evalWhite: null, swing: null, severity: null, bestMove: null });
+            moveRecords.push({ san: move.san, label, evalWhite: null, swing: null, severity: null, bestMove: null, variations: [] });
             currentIndex++;
-            window.game = temp;
-            window.board2.position(temp.fen());
-            renderMoveList();
-            updateStatus();
-            updateNavButtons();
+            activeVariation = null;
+            showCurrentPosition();
         }
 
         function setCurrentIndex(idx) {
             currentIndex = Math.max(0, Math.min(idx, positions.length - 1));
-            window.game = new Chess(positions[currentIndex]);
-            window.board2.position(positions[currentIndex]);
-            renderMoveList();
-            keepCurrentMoveVisible();
-            updateStatus();
-            updateNavButtons();
+            activeVariation = null;
+            showCurrentPosition();
+        }
+
+        function setCurrentVariation(moveIndex, variationIndex, step) {
+            const record = moveRecords[moveIndex];
+            const variation = record && record.variations && record.variations[variationIndex];
+            if (!variation || isAnalyzing) return;
+            activeVariation = {
+                moveIndex,
+                variationIndex,
+                step: Math.max(0, Math.min(step, variation.positions.length - 1))
+            };
+            currentIndex = moveIndex;
+            showCurrentPosition();
+        }
+
+        function goToPreviousPosition() {
+            if (isAnalyzing) return;
+            if (activeVariation) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                // Match index.html: stay within the variation and stop at its
+                // first move. ArrowUp is the explicit way back to the main line.
+                if (step > 1) setCurrentVariation(moveIndex, variationIndex, step - 1);
+            } else {
+                setCurrentIndex(currentIndex - 1);
+            }
+        }
+
+        function goToNextPosition() {
+            if (isAnalyzing) return;
+            const variation = getActiveVariation();
+            if (variation) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                if (step < variation.positions.length - 1) {
+                    setCurrentVariation(moveIndex, variationIndex, step + 1);
+                }
+            } else {
+                setCurrentIndex(currentIndex + 1);
+            }
+        }
+
+        // Match index.html: ArrowDown enters the current move's first variation,
+        // then cycles to the next sibling when already inside a variation.
+        function enterVariationDown() {
+            if (isAnalyzing) return;
+            if (activeVariation) {
+                const { moveIndex, variationIndex } = activeVariation;
+                const record = moveRecords[moveIndex];
+                if (record && variationIndex + 1 < record.variations.length) {
+                    setCurrentVariation(moveIndex, variationIndex + 1, 1);
+                }
+                return;
+            }
+
+            const moveIndex = currentIndex - 1;
+            const record = moveRecords[moveIndex];
+            if (record && record.variations && record.variations.length > 0) {
+                setCurrentVariation(moveIndex, 0, 1);
+            }
+        }
+
+        // Match index.html: ArrowUp exits from anywhere in a variation to the
+        // main-line move it branched from.
+        function exitVariationUp() {
+            if (isAnalyzing || !activeVariation) return;
+            setCurrentIndex(activeVariation.moveIndex + 1);
         }
 
         function keepCurrentMoveVisible() {
             const list = document.getElementById('moveList');
-            const current = list.querySelector('.move-item.current');
-            if (!current) return;
+            const selected = list.querySelector('.move-item.current, .variation-line.current');
+            if (!selected) return;
+            const current = selected.closest('.move-item') || selected;
 
             const listRect = list.getBoundingClientRect();
             const currentRect = current.getBoundingClientRect();
@@ -686,23 +786,35 @@
         }
 
         function updateNavButtons() {
-            document.getElementById('prevBtn').disabled = currentIndex <= 0;
-            document.getElementById('nextBtn').disabled = currentIndex >= positions.length - 1;
+            const variation = getActiveVariation();
+            document.getElementById('prevBtn').disabled = isAnalyzing || (!variation && currentIndex <= 0);
+            document.getElementById('nextBtn').disabled = isAnalyzing || (variation
+                ? activeVariation.step >= variation.positions.length - 1
+                : currentIndex >= positions.length - 1);
         }
 
         document.getElementById('flipBtn').addEventListener('click', () => window.board2.flip());
         document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0));
-        document.getElementById('prevBtn').addEventListener('click', () => setCurrentIndex(currentIndex - 1));
-        document.getElementById('nextBtn').addEventListener('click', () => setCurrentIndex(currentIndex + 1));
+        document.getElementById('prevBtn').addEventListener('click', goToPreviousPosition);
+        document.getElementById('nextBtn').addEventListener('click', goToNextPosition);
 
         document.addEventListener('keydown', (e) => {
+            if (isAnalyzing) return;
             const t = e.target;
             if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
-            if (e.key === 'ArrowLeft') { e.preventDefault(); setCurrentIndex(currentIndex - 1); }
+            if (e.key === 'ArrowLeft') { e.preventDefault(); goToPreviousPosition(); }
             else if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 document.getElementById('moveList').focus({ preventScroll: true });
-                setCurrentIndex(currentIndex + 1);
+                goToNextPosition();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                document.getElementById('moveList').focus({ preventScroll: true });
+                enterVariationDown();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                document.getElementById('moveList').focus({ preventScroll: true });
+                exitVariationUp();
             }
         });
 
@@ -720,6 +832,21 @@
             return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
         }
 
+        function formatVariationLabel(variation) {
+            const fenParts = variation.positions[0].split(' ');
+            const startTurn = fenParts[1];
+            const startMoveNum = parseInt(fenParts[5], 10) || 1;
+            let text = '';
+            variation.moves.forEach((san, i) => {
+                const isWhite = (i % 2 === 0) === (startTurn === 'w');
+                const moveNum = startMoveNum + Math.floor((i + (startTurn === 'b' ? 1 : 0)) / 2);
+                if (isWhite) text += `${moveNum}. `;
+                else if (i === 0) text += `${moveNum}... `;
+                text += san + ' ';
+            });
+            return text.trim();
+        }
+
         function renderMoveList() {
             const list = document.getElementById('moveList');
             if (moveRecords.length === 0) {
@@ -729,18 +856,34 @@
             let html = '';
             moveRecords.forEach((m, i) => {
                 const cls = m.severity === 'BLUNDER' ? 'blunder' : m.severity === 'MISTAKE' ? 'mistake' : '';
-                const current = (i === currentIndex - 1) ? ' current' : '';
+                const current = (!activeVariation && i === currentIndex - 1) ? ' current' : '';
+                const variations = (m.variations || []).map((variation, variationIndex) => {
+                    const isCurrent = activeVariation && activeVariation.moveIndex === i &&
+                        activeVariation.variationIndex === variationIndex;
+                    const source = variation.source === 'pgn' ? 'PGN variation' : 'Stockfish best line';
+                    return `<button type="button" class="variation-line${isCurrent ? ' current' : ''}" ` +
+                        `data-move="${i}" data-variation="${variationIndex}" title="${source}">↳ ${formatVariationLabel(variation)}</button>`;
+                }).join('');
                 html += `<div class="move-item ${cls}${current}" data-index="${i}">` +
                     `<span class="move-label">${m.label}</span>` +
                     `<span class="move-san">${m.san}</span>` +
                     `<span class="move-eval">${formatEval(m.evalWhite)}</span>` +
                     (m.severity ? `<span class="move-flag">${m.severity === 'BLUNDER' ? 'Blunder' : 'Mistake'}</span>` : '') +
                     (m.severity && m.bestMove ? `<span class="move-best">Best: ${m.bestMove}</span>` : '') +
+                    (variations ? `<div class="move-variations">${variations}</div>` : '') +
                     `</div>`;
             });
             list.innerHTML = html;
             list.querySelectorAll('.move-item').forEach(el => {
-                el.addEventListener('click', () => setCurrentIndex(parseInt(el.dataset.index, 10) + 1));
+                el.addEventListener('click', () => {
+                    if (!isAnalyzing) setCurrentIndex(parseInt(el.dataset.index, 10) + 1);
+                });
+            });
+            list.querySelectorAll('.variation-line').forEach(el => {
+                el.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    setCurrentVariation(parseInt(el.dataset.move, 10), parseInt(el.dataset.variation, 10), 1);
+                });
             });
         }
 
@@ -758,7 +901,7 @@
                         stockfish.postMessage('isready');
                     } else if (line === 'readyok') {
                         isReady = true;
-                        document.getElementById('analyzeBtn').disabled = false;
+                        document.getElementById('analyzeBtn').disabled = isAnalyzing;
                         updateStatus();
                     }
                 };
@@ -833,6 +976,23 @@
             }
         }
 
+        // Match index.html's analyzePositionForVariation: retain five halfmoves.
+        function variationFromUci(fen, pvUci) {
+            const chess = new Chess(fen);
+            const variation = { moves: [], positions: [chess.fen()], source: 'engine' };
+            for (const uci of (pvUci || []).slice(0, VARIATION_LENGTH)) {
+                const move = chess.move({
+                    from: uci.slice(0, 2),
+                    to: uci.slice(2, 4),
+                    promotion: uci[4]
+                });
+                if (!move) break;
+                variation.moves.push(move.san);
+                variation.positions.push(chess.fen());
+            }
+            return variation.moves.length > 0 ? variation : null;
+        }
+
         // ========================================================================
         // PGN SANITIZE
         // ========================================================================
@@ -878,36 +1038,98 @@
         // PGN LOADING (NO ENGINE)
         // ========================================================================
 
+        // Parse the main line and its direct recursive annotation variations (RAVs).
+        // Each variation is attached to the main-line move it can replace.
+        function parsePgnMovetext(pgn) {
+            let body = pgn;
+            const parts = pgn.split(/\r?\n\s*\r?\n/);
+            if (parts.length > 1 && parts[0].trim().startsWith('[')) {
+                body = parts.slice(1).join('\n\n');
+            }
+            body = body.replace(/\{[^}]*\}|;[^\r\n]*/g, ' ');
+            body = body.replace(/\[[^\]]*\]/g, ' ');
+            body = body.replace(/\$\d+/g, ' ').replace(/[!?]/g, ' ');
+            const tokens = body.match(/[()]|[^\s()]+/g) || [];
+            let cursor = 0;
+
+            function parseSequence(isVariation) {
+                const sequence = { moves: [], variations: [] };
+                while (cursor < tokens.length) {
+                    const token = tokens[cursor++];
+                    if (token === ')') {
+                        if (isVariation) return sequence;
+                        continue;
+                    }
+                    if (token === '(') {
+                        const variation = parseSequence(true);
+                        if (sequence.moves.length > 0 && variation.moves.length > 0) {
+                            sequence.variations[sequence.variations.length - 1].push(variation);
+                        }
+                        continue;
+                    }
+                    if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) {
+                        if (!isVariation) {
+                            cursor = tokens.length;
+                            return sequence;
+                        }
+                        continue;
+                    }
+
+                    const san = token.replace(/^\d+\.(?:\.\.)?/, '');
+                    if (!san || san === '...') continue;
+                    sequence.moves.push(san);
+                    sequence.variations.push([]);
+                }
+                return sequence;
+            }
+
+            return parseSequence(false);
+        }
+
+        function variationFromSan(fen, sanMoves) {
+            const chess = new Chess(fen);
+            const variation = { moves: [], positions: [chess.fen()], source: 'pgn' };
+            for (const token of sanMoves) {
+                const san = token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+                const move = chess.move(san);
+                if (!move) return null;  // Ignore a bad PGN branch, not the whole game.
+                variation.moves.push(move.san);
+                variation.positions.push(chess.fen());
+            }
+            return variation.moves.length > 0 ? variation : null;
+        }
+
         function parsePgnMainLine(pgn) {
             const fenHdr = pgn.match(/\[FEN\s+"([^"]+)"\]/);
             const startFen = fenHdr ? fenHdr[1] : null;
-
-            let cleaned = sanitizePgnForEngine(pgn);
-            cleaned = cleaned.replace(/\[[^\]]*\]\s*/g, '').trim();
-            cleaned = cleanPgn(cleaned);
+            const structure = parsePgnMovetext(pgn);
 
             const chess = new Chess();
             if (startFen && !chess.load(startFen)) {
                 throw new Error('Invalid PGN: bad [FEN] start position');
             }
-            const tokens = cleaned.replace(/\d+\.(\.\.)?/g, '').trim().split(/\s+/)
-                .map(token => token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O'))
-                .filter(t => t && !/^(1-0|0-1|1\/2-1\/2|\*)$/.test(t));
 
             const startPositions = [chess.fen()];
             const moves = [];
-            for (let i = 0; i < tokens.length; i++) {
-                const move = chess.move(tokens[i]);
-                if (!move) throw new Error('Invalid PGN: failed at "' + tokens[i] + '" (move ' + (i + 1) + ')');
+            for (let i = 0; i < structure.moves.length; i++) {
+                const token = structure.moves[i];
+                const san = token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+                const move = chess.move(san);
+                if (!move) throw new Error('Invalid PGN: failed at "' + token + '" (move ' + (i + 1) + ')');
                 moves.push(move.san);
                 startPositions.push(chess.fen());
             }
             if (moves.length === 0) throw new Error('Invalid PGN: no moves found');
 
+            const variations = structure.variations.map((lines, i) =>
+                lines.map(line => variationFromSan(startPositions[i], line.moves)).filter(Boolean)
+            );
+
             return {
                 startFen,
                 startPositions,
                 moves,
+                variations,
                 startTurn: startFen ? startFen.split(' ')[1] : 'w',
                 startMoveNum: startFen ? (parseInt(startFen.split(' ')[5], 10) || 1) : 1
             };
@@ -927,7 +1149,8 @@
                     evalWhite: null,
                     swing: null,
                     severity: null,
-                    bestMove: null
+                    bestMove: null,
+                    variations: parsed.variations[i] || []
                 };
             });
             document.getElementById('progress').style.display = 'none';
@@ -937,6 +1160,19 @@
         // ========================================================================
         // ANALYZE
         // ========================================================================
+
+        function setAnalysisControlsLocked(locked) {
+            const controlIds = [
+                'analyzeBtn', 'game-dropdown', 'fetch-games-btn', 'pgnInput',
+                'chesscom-username', 'num-games', 'flipBtn', 'resetBtn', 'prevBtn', 'nextBtn'
+            ];
+            controlIds.forEach(id => { document.getElementById(id).disabled = locked; });
+            document.getElementById('moveList').classList.toggle('locked', locked);
+            if (!locked) {
+                document.getElementById('analyzeBtn').disabled = !isReady;
+                updateNavButtons();
+            }
+        }
 
         async function analyzeGame() {
             if (isAnalyzing) return;
@@ -951,37 +1187,33 @@
             }
 
             isAnalyzing = true;
-            const btn = document.getElementById('analyzeBtn');
-            const gameDropdown = document.getElementById('game-dropdown');
-            const fetchBtn = document.getElementById('fetch-games-btn');
-            btn.disabled = true;
-            gameDropdown.disabled = true;
-            fetchBtn.disabled = true;
+            setAnalysisControlsLocked(true);
             setProgress(0, 'Preparing…');
             document.getElementById('moveList').innerHTML = '<p class="hint">Analyzing…</p>';
-            setStatus('working', 'Analyzing…');
+            setStatus('working', 'Analyzing main line…');
 
             try {
-                // Parse the same main line used by the no-engine board loader.
+                // Parse the same main line used by the no-engine board loader,
+                // retaining any variations already present in the pasted PGN.
                 const parsed = parsePgnMainLine(pgn);
                 const startPositions = parsed.startPositions;
                 const moves = parsed.moves;
                 window.startTurn = parsed.startTurn;
                 window.startMoveNum = parsed.startMoveNum;
 
-                // Evaluate every position (start + after each move)
+                // Main pass: evaluate every position (start + after each move).
                 const evals = new Array(startPositions.length);
                 const pvs = new Array(startPositions.length);
                 for (let i = 0; i < startPositions.length; i++) {
-                    setProgress((i + 0.5) / startPositions.length,
-                        `Analyzing position ${i + 1}/${startPositions.length} (depth ${DEPTH})…`);
+                    setProgress(((i + 0.5) / startPositions.length) * 0.7,
+                        `Analyzing main line ${i + 1}/${startPositions.length} (depth ${DEPTH})…`);
                     const sf = await analyzePositionOn(stockfish, startPositions[i], DEPTH);
                     const turn = startPositions[i].split(' ')[1];
                     evals[i] = turn === 'w' ? sf.evaluation : -sf.evaluation;
                     pvs[i] = sf.pvUci;
                 }
 
-                // Swings and severity flags, in game order (White's perspective)
+                // Swings and severity flags, in game order (White's perspective).
                 const records = [];
                 let prevEval = evals[0];
                 for (let i = 0; i < moves.length; i++) {
@@ -1000,14 +1232,47 @@
                         bestMove = uciToSan(startPositions[i], pvs[i][0]);
                     }
 
-                    records.push({ san: moves[i], label, evalWhite: currentEval, swing, severity, bestMove });
+                    records.push({
+                        san: moves[i], label, evalWhite: currentEval, swing, severity, bestMove,
+                        variations: parsed.variations[i] || []
+                    });
                     prevEval = currentEval;
                 }
 
                 positions = startPositions;
                 moveRecords = records;
                 setCurrentIndex(0);
-                setProgress(1, `Analysis complete — ${moves.length} move${moves.length === 1 ? '' : 's'}`);
+
+                // Second pass, matching index.html: analyze the position before each
+                // mistake/blunder and attach the best five-halfmove line as a branch.
+                // A PGN branch at that move takes precedence over a generated one.
+                const variationTargets = records.map((record, index) => ({ record, index }))
+                    .filter(({ record }) => record.severity && record.variations.length === 0);
+                let addedVariations = 0;
+                if (variationTargets.length > 0) {
+                    setStatus('working', `Adding ${variationTargets.length} best-line variation(s)…`);
+                }
+                for (let targetIndex = 0; targetIndex < variationTargets.length; targetIndex++) {
+                    const { record, index } = variationTargets[targetIndex];
+                    setProgress(0.7 + 0.3 * (targetIndex / variationTargets.length),
+                        `Analyzing variation ${targetIndex + 1}/${variationTargets.length} before ${record.label} ${record.san}…`);
+                    try {
+                        const sf = await analyzePositionOn(stockfish, startPositions[index], DEPTH);
+                        const variation = variationFromUci(startPositions[index], sf.pvUci);
+                        if (variation) {
+                            record.variations.push(variation);
+                            addedVariations++;
+                            renderMoveList();
+                        }
+                    } catch (variationError) {
+                        // Keep the main-line analysis if one variation search fails.
+                        console.warn('Variation analysis failed:', variationError);
+                    }
+                }
+
+                setProgress(1, `Analysis complete — ${moves.length} move${moves.length === 1 ? '' : 's'}, ` +
+                    `${addedVariations} variation${addedVariations === 1 ? '' : 's'} added`);
+                setStatus('ready', 'Analysis complete');
             } catch (e) {
                 positions = [new Chess().fen()];
                 moveRecords = [];
@@ -1019,9 +1284,7 @@
                 document.getElementById('moveList').innerHTML = '<p class="hint">Could not analyze that PGN.</p>';
             } finally {
                 isAnalyzing = false;
-                btn.disabled = false;
-                gameDropdown.disabled = false;
-                fetchBtn.disabled = false;
+                setAnalysisControlsLocked(false);
             }
         }
 
