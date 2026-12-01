@@ -66,6 +66,7 @@
         #myBoard2 { width: 100%; }
         .btn-row {
             display: flex;
+            flex-wrap: wrap;
             gap: 8px;
             justify-content: center;
             margin: 10px 0;
@@ -282,6 +283,7 @@
                 <button id="resetBtn">Reset</button>
                 <button id="prevBtn" disabled>‹ Prev</button>
                 <button id="nextBtn" disabled>Next ›</button>
+                <button id="nextVarBtn" disabled>Var ▶ /</button>
             </div>
         </div>
 
@@ -741,6 +743,19 @@
             }
         }
 
+        function goToNextVariation() {
+            if (isAnalyzing || moveRecords.length === 0) return;
+            const start = activeVariation ? activeVariation.moveIndex + 1 : currentIndex;
+            for (let offset = 0; offset < moveRecords.length; offset++) {
+                const moveIndex = (start + offset) % moveRecords.length;
+                const record = moveRecords[moveIndex];
+                if (record.variations && record.variations.length > 0) {
+                    setCurrentIndex(moveIndex + 1);
+                    return;
+                }
+            }
+        }
+
         // Match index.html: ArrowDown enters the current move's first variation,
         // then cycles to the next sibling when already inside a variation.
         function enterVariationDown() {
@@ -791,18 +806,24 @@
             document.getElementById('nextBtn').disabled = isAnalyzing || (variation
                 ? activeVariation.step >= variation.positions.length - 1
                 : currentIndex >= positions.length - 1);
+            document.getElementById('nextVarBtn').disabled = isAnalyzing ||
+                !moveRecords.some(record => record.variations && record.variations.length > 0);
         }
 
         document.getElementById('flipBtn').addEventListener('click', () => window.board2.flip());
         document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0));
         document.getElementById('prevBtn').addEventListener('click', goToPreviousPosition);
         document.getElementById('nextBtn').addEventListener('click', goToNextPosition);
+        document.getElementById('nextVarBtn').addEventListener('click', goToNextVariation);
 
         document.addEventListener('keydown', (e) => {
             if (isAnalyzing) return;
             const t = e.target;
-            if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT')) return;
-            if (e.key === 'ArrowLeft') { e.preventDefault(); goToPreviousPosition(); }
+            if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+            if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                e.preventDefault();
+                goToNextVariation();
+            } else if (e.key === 'ArrowLeft') { e.preventDefault(); goToPreviousPosition(); }
             else if (e.key === 'ArrowRight') {
                 e.preventDefault();
                 document.getElementById('moveList').focus({ preventScroll: true });
@@ -1164,7 +1185,7 @@
         function setAnalysisControlsLocked(locked) {
             const controlIds = [
                 'analyzeBtn', 'game-dropdown', 'fetch-games-btn', 'pgnInput',
-                'chesscom-username', 'num-games', 'flipBtn', 'resetBtn', 'prevBtn', 'nextBtn'
+                'chesscom-username', 'num-games', 'flipBtn', 'resetBtn', 'prevBtn', 'nextBtn', 'nextVarBtn'
             ];
             controlIds.forEach(id => { document.getElementById(id).disabled = locked; });
             document.getElementById('moveList').classList.toggle('locked', locked);
