@@ -101,6 +101,14 @@
         }
         #pressureSideBtn { display: none; }
         body.pressure-on #pressureSideBtn { display: inline-block; }
+        #lichessHereBtn {
+            background: #629924;
+            color: white;
+            border: none;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        #lichessHereBtn:hover:not(:disabled) { border-color: #629924; color: white; background: #6fa92b; }
         button:hover:not(:disabled) { border-color: #00d4ff; color: #00d4ff; }
         button:disabled { opacity: 0.4; cursor: default; }
         .analysis-actions {
@@ -319,6 +327,18 @@
         <div class="board-column">
             <div id="status"><span id="statusDot" class="status-dot"></span><span id="statusText">Loading…</span></div>
 
+            <!-- Material Display -->
+            <div id="materialDisplay" style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 8px; font-size: 18px; min-height: 24px;">
+              <div style="display: flex; align-items: center;">
+                <span id="blackCaptured" style="color: #fff; letter-spacing: 1px;"></span>
+                <span id="blackAdvantage" style="color: #4ade80; font-weight: bold; margin-left: 6px; font-size: 14px;"></span>
+              </div>
+              <div style="display: flex; align-items: center;">
+                <span id="whiteAdvantage" style="color: #4ade80; font-weight: bold; margin-right: 6px; font-size: 14px;"></span>
+                <span id="whiteCaptured" style="color: #fff; letter-spacing: 1px;"></span>
+              </div>
+            </div>
+
             <div class="board-wrap">
                 <div id="myBoard2"></div>
             </div>
@@ -345,6 +365,7 @@
                 <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()">Signals On</button>
                 <button id="pressureBtn" type="button" onclick="togglePressure()">👁 Pressure</button>
                 <button id="pressureSideBtn" type="button">Both</button>
+                <button id="lichessHereBtn" type="button" title="Open the highlighted move's position on the Lichess analysis board. The side to move is whatever it really is there — highlight 1...e6 and you get the position after e6 with White to move." onclick="openLichessHere()">↗ Lichess this position</button>
             </div>
         </div>
 
@@ -1068,6 +1089,126 @@
             return record ? record.san : '';
         }
 
+        /**
+         * Calculate captured pieces and material advantage from FEN
+         */
+        function getCapturedPieces(fen) {
+            const board = String(fen || '').split(' ')[0];
+
+            // Starting counts
+            const start = { P: 8, R: 2, N: 2, B: 2, Q: 1, p: 8, r: 2, n: 2, b: 2, q: 1 };
+
+            // Current counts
+            const current = {};
+            for (const char of board) {
+                if ('PRNBQprnbq'.includes(char)) {
+                    current[char] = (current[char] || 0) + 1;
+                }
+            }
+
+            // Piece symbols and values
+            const symbols = { P: '♙', R: '♖', N: '♘', B: '♗', Q: '♕', p: '♟', r: '♜', n: '♞', b: '♝', q: '♛' };
+            const values = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+
+            // Order: pawns first, then minor, then major
+            const order = ['p', 'n', 'b', 'r', 'q'];
+
+            const whiteCaptured = []; // pieces white captured (black pieces missing)
+            const blackCaptured = []; // pieces black captured (white pieces missing)
+            let whiteMaterial = 0, blackMaterial = 0;
+
+            for (const pieceType of order) {
+                const whitePiece = pieceType.toUpperCase();
+                const blackPiece = pieceType;
+
+                // Missing white pieces (captured by black)
+                const missingWhite = start[whitePiece] - (current[whitePiece] || 0);
+                for (let i = 0; i < missingWhite; i++) {
+                    blackCaptured.push(symbols[whitePiece]);
+                    blackMaterial += values[pieceType];
+                }
+
+                // Missing black pieces (captured by white)
+                const missingBlack = start[blackPiece] - (current[blackPiece] || 0);
+                for (let i = 0; i < missingBlack; i++) {
+                    whiteCaptured.push(symbols[blackPiece]);
+                    whiteMaterial += values[pieceType];
+                }
+            }
+
+            const diff = whiteMaterial - blackMaterial;
+
+            return {
+                whiteCaptured,
+                blackCaptured,
+                advantage: Math.abs(diff),
+                advantageSide: diff > 0 ? 'white' : diff < 0 ? 'black' : null
+            };
+        }
+
+        /**
+         * Update material display above the board
+         */
+        function updateMaterialDisplay(fen) {
+            const whiteCapturedEl = document.getElementById('whiteCaptured');
+            const blackCapturedEl = document.getElementById('blackCaptured');
+            const whiteAdvantageEl = document.getElementById('whiteAdvantage');
+            const blackAdvantageEl = document.getElementById('blackAdvantage');
+
+            if (!whiteCapturedEl || !blackCapturedEl) return;
+
+            const material = getCapturedPieces(fen);
+
+            // Display captured pieces
+            whiteCapturedEl.textContent = material.whiteCaptured.join('');
+            blackCapturedEl.textContent = material.blackCaptured.join('');
+
+            // Clear advantages first
+            whiteAdvantageEl.textContent = '';
+            blackAdvantageEl.textContent = '';
+
+            // Show advantage on the appropriate side
+            if (material.advantageSide === 'white' && material.advantage > 0) {
+                whiteAdvantageEl.textContent = `+${material.advantage}`;
+            } else if (material.advantageSide === 'black' && material.advantage > 0) {
+                blackAdvantageEl.textContent = `+${material.advantage}`;
+            }
+        }
+
+        // Same URL shape as index.html's Lichess Links modal, built from the
+        // position on the board instead of window.currentMoveNode. Castling
+        // rights come from the real FEN; en passant is dropped because it stops
+        // making sense once you force the other side to move.
+        function mmLichessUrls(fen) {
+            const p = String(fen || '').split(' ');
+            if (p.length < 2) return null;
+            const castle = p[2] && p[2] !== '' ? p[2] : '-';
+            const mk = (c) => [p[0], c, castle, '-', '0', '1'].join('_');
+            const turn = p[1] === 'b' ? 'b' : 'w';
+            return {
+                turn: turn,
+                w: 'https://lichess.org/analysis/' + mk('w'),
+                b: 'https://lichess.org/analysis/' + mk('b'),
+                editor: 'https://lichess.org/editor/' + mk(turn) + '?color=' + (turn === 'w' ? 'white' : 'black'),
+                fen: [p[0], turn, castle, p[3] || '-', p[4] || '0', p[5] || '1'].join(' ')
+            };
+        }
+
+        window.mmLichessUrls = mmLichessUrls;
+
+        // One tap straight out to Lichess with the position on the board:
+        // the highlighted move's position (e6 highlighted -> the position AFTER
+        // e6) and the side that really is to move there. Same builder as the
+        // move list's right-click menu in index.html.
+        window.openLichessHere = function () {
+            const fen = getCurrentFen();
+            if (!fen) { alert('No board available.'); return; }
+            const u = typeof window.mmLichessUrls === 'function' ? window.mmLichessUrls(fen) : null;
+            const url = u ? (u.turn === 'b' ? u.b : u.w)
+                          : 'https://lichess.org/analysis/' + fen.replace(/ /g, '_');
+            window.open(url, '_blank', 'noopener');
+        };
+
         function updateBoardSignals() {
             let mark = '';
             let severity = null;
@@ -1102,6 +1243,7 @@
             window.board2.position(getCurrentFen());
             renderMoveList();
             updateCommentSlot();
+            updateMaterialDisplay(getCurrentFen());
             updateBoardSignals();
             keepCurrentMoveVisible();
             updateStatus();
@@ -2553,6 +2695,7 @@
         initStockfish();
         updateStatus();
         updateNavButtons();
+        updateMaterialDisplay(getCurrentFen());
 
         try {
             const savedUsername = localStorage.getItem('chesscomUsername');
