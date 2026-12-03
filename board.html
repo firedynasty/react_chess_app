@@ -318,7 +318,48 @@
                 max-height: 340px;
             }
         }
+        .gdrive-picker-overlay { display:none; position:fixed; inset:0; z-index:12000; background:rgba(0,0,0,.78); align-items:center; justify-content:center; padding:18px; }
+        .gdrive-picker-panel { width:min(980px, 96vw); max-height:90vh; overflow:hidden; display:flex; flex-direction:column; background:#101a2d; border:1px solid #2873a3; border-radius:12px; box-shadow:0 18px 60px rgba(0,0,0,.65); color:#eee; }
+        .gdrive-picker-head { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid #263750; }
+        .gdrive-picker-head h2 { margin:0; color:#61dafb; font-size:18px; }
+        .gdrive-picker-head button { margin-left:auto; background:transparent; border:0; color:#aaa; font-size:24px; cursor:pointer; }
+        #gdrive-picker-back-btn:not([hidden]) + button { margin-left:0 !important; }
+        .gdrive-picker-tools { display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; border-bottom:1px solid #263750; }
+        .gdrive-picker-tools input { flex:1 1 240px; min-width:0; padding:9px 11px; border-radius:6px; border:1px solid #34506f; background:#0b1423; color:#eee; }
+        .gdrive-picker-tools button, .gdrive-picker-sheet { padding:8px 12px; border:1px solid #2873a3; border-radius:6px; background:#12365a; color:#e8f7ff; cursor:pointer; }
+        .gdrive-picker-tools button:hover, .gdrive-picker-sheet:hover { background:#1c527f; }
+        .gdrive-picker-content { flex:1 1 auto; min-height:0; overflow-y:auto; padding:14px 18px 20px; }
+        .gdrive-picker-status { min-height:18px; margin-bottom:10px; color:#9eabbc; font-size:13px; }
+        .gdrive-picker-file { display:flex; flex-direction:column; gap:3px; width:100%; margin:0 0 7px; padding:10px 12px; text-align:left; border:1px solid #293b55; border-radius:7px; background:#15243a; color:#eee; cursor:pointer; }
+        .gdrive-picker-file:hover { border-color:#61dafb; background:#1a2d48; }
+        .gdrive-picker-file small { color:#93a6bc; }
+        .gdrive-picker-section { margin-top:16px; }
+        .gdrive-picker-section h3 { margin:0 0 8px; color:#b7d9ed; font-size:14px; }
+        .gdrive-picker-sheets { display:flex; flex-wrap:wrap; gap:7px; }
+        .gdrive-picker-sheet.active { background:#198754; border-color:#28a745; }
+        .gdrive-picker-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:9px; max-height:52vh; overflow-y:auto; padding:2px 5px 2px 2px; }
+        .gdrive-picker-card { min-width:0; padding:11px 12px; text-align:left; border:1px solid #2a405d; border-radius:8px; background:#15243a; color:#eee; cursor:pointer; }
+        .gdrive-picker-card:hover { border-color:#61dafb; background:#1a2d48; }
+        .gdrive-picker-card:disabled { cursor:default; opacity:.55; }
+        .gdrive-picker-card-title { display:block; margin-bottom:6px; color:#fff; font-weight:700; overflow-wrap:anywhere; }
+        .gdrive-picker-card-preview { display:block; color:#a8b8cb; font:12px/1.45 monospace; max-height:70px; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; }
+        .gdrive-picker-card-meta { display:block; margin-top:7px; color:#61dafb; font-size:11px; }
+        .gdrive-picker-mode-toggle { display:flex; gap:7px; margin:0 0 12px; }
+        .gdrive-picker-mode-toggle button { padding:7px 16px; border:1px solid #2873a3; border-radius:6px; background:#12365a; color:#e8f7ff; cursor:pointer; }
+        .gdrive-picker-mode-toggle button.active { background:#198754; border-color:#28a745; color:#fff; font-weight:700; }
+        .gdrive-picker-write { display:grid; gap:10px; max-width:760px; }
+        .gdrive-picker-write[hidden] { display:none; }
+        .gdrive-picker-write label { display:grid; gap:5px; color:#b7d9ed; font-size:13px; }
+        .gdrive-picker-write input, .gdrive-picker-write textarea { width:100%; padding:9px 11px; border:1px solid #34506f; border-radius:6px; background:#0b1423; color:#eee; font:13px/1.45 monospace; }
+        .gdrive-picker-write textarea { min-height:230px; resize:vertical; }
+        .gdrive-picker-write-actions { display:flex; flex-wrap:wrap; gap:8px; }
+        .gdrive-picker-write-actions button { padding:8px 13px; border:1px solid #2873a3; border-radius:6px; background:#12365a; color:#e8f7ff; cursor:pointer; }
+        .gdrive-picker-write-actions button.primary { background:#198754; border-color:#28a745; font-weight:700; }
+        .gdrive-picker-write-actions button:disabled { opacity:.55; cursor:wait; }
+        @media (max-width:600px) { .gdrive-picker-overlay { padding:8px; } .gdrive-picker-panel { width:100%; max-height:94vh; } .gdrive-picker-content { padding:12px; } .gdrive-picker-cards { grid-template-columns:1fr; max-height:54vh; } }
     </style>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
 </head>
 <body>
     <h1>Chess Board</h1>
@@ -330,12 +371,12 @@
             <!-- Material Display -->
             <div id="materialDisplay" style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 8px; font-size: 18px; min-height: 24px;">
               <div style="display: flex; align-items: center;">
-                <span id="blackCaptured" style="color: #fff; letter-spacing: 1px;"></span>
+                <span id="blackExtra" style="color: #fff; letter-spacing: 1px;"></span>
                 <span id="blackAdvantage" style="color: #4ade80; font-weight: bold; margin-left: 6px; font-size: 14px;"></span>
               </div>
               <div style="display: flex; align-items: center;">
                 <span id="whiteAdvantage" style="color: #4ade80; font-weight: bold; margin-right: 6px; font-size: 14px;"></span>
-                <span id="whiteCaptured" style="color: #fff; letter-spacing: 1px;"></span>
+                <span id="whiteExtra" style="color: #fff; letter-spacing: 1px;"></span>
               </div>
             </div>
 
@@ -400,9 +441,62 @@
         <button id="analyzeBtn" type="button" onclick="analyzeGame()" disabled>Analyze Game</button>
     </div>
 
+    <!-- Google Sheets game picker — sign in, choose a spreadsheet and game card, then load it onto the board -->
+    <div style="margin-top: 10px; border-top: 1px solid #2a2a4e; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+        <button id="gnSignInBtn" onclick="gdriveSignIn()" style="background: #6c5ce7; color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Sign in with Google</button>
+        <button id="gnRecentBtn" onclick="gdriveOpenPicker()" disabled title="Browse recent Google Sheets or search by name, then choose a sheet and game card" style="background: #137333; color: #fff; border: 1px solid #34a853; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Recent Sheets ▾</button>
+        <span id="gdriveTopStatus" style="font-size: 12px; color: #888;"></span>
+    </div>
+
     <div id="progress">
         <div id="progressBar"><div id="progressFill"></div></div>
         <span id="progressText"></span>
+    </div>
+
+    <div id="gdrive-picker-modal" class="gdrive-picker-overlay" role="dialog" aria-modal="true" aria-labelledby="gdrive-picker-title" onclick="if(event.target===this)gdriveClosePicker()">
+      <section class="gdrive-picker-panel">
+        <header class="gdrive-picker-head">
+          <h2 id="gdrive-picker-title">Choose a Google spreadsheet</h2>
+          <button type="button" id="gdrive-picker-back-btn" hidden style="margin-left:auto; background:#12365a; border:1px solid #2873a3; border-radius:6px; padding:6px 10px; color:#eee; font-size:13px; cursor:pointer;">Back</button>
+          <button type="button" aria-label="Close" onclick="gdriveClosePicker()">&times;</button>
+        </header>
+        <div id="gdrive-picker-tools" class="gdrive-picker-tools">
+          <input id="gdrive-picker-search" type="search" placeholder="Find a spreadsheet by name" aria-label="Search Google spreadsheets">
+          <button type="button" id="gdrive-picker-search-btn">Search</button>
+          <button type="button" id="gdrive-picker-recent-btn">Recent</button>
+        </div>
+        <div class="gdrive-picker-content">
+          <div id="gdrive-picker-status" class="gdrive-picker-status" aria-live="polite"></div>
+          <div id="gdrive-picker-files"></div>
+          <section id="gdrive-picker-sheet-section" class="gdrive-picker-section" hidden>
+            <h3 id="gdrive-picker-sheet-heading">Sheets</h3>
+            <div id="gdrive-picker-sheets" class="gdrive-picker-sheets"></div>
+          </section>
+          <section id="gdrive-picker-card-section" class="gdrive-picker-section" hidden>
+            <h3 id="gdrive-picker-card-heading">Choose a game (column 2 loads to the board)</h3>
+            <div class="gdrive-picker-mode-toggle" role="group" aria-label="Sheet access mode">
+              <button type="button" id="gdrive-picker-read-mode" class="active" aria-pressed="true">Read</button>
+              <button type="button" id="gdrive-picker-write-mode" aria-pressed="false">Write</button>
+            </div>
+            <div id="gdrive-picker-read-panel">
+              <div id="gdrive-picker-cards" class="gdrive-picker-cards"></div>
+            </div>
+            <div id="gdrive-picker-write-panel" class="gdrive-picker-write" hidden>
+              <p style="margin:0;color:#9eabbc;font-size:13px">Append a game to <span id="gdrive-picker-write-target"></span>. The game name goes in column A and PGN/FEN in column B.</p>
+              <label>Game name
+                <input id="gdrive-picker-write-name" type="text" placeholder="Opening or game name">
+              </label>
+              <label>PGN or FEN
+                <textarea id="gdrive-picker-write-content" spellcheck="false" placeholder="Paste PGN/FEN or use the current board position"></textarea>
+              </label>
+              <div class="gdrive-picker-write-actions">
+                <button type="button" id="gdrive-picker-use-board">Use current board</button>
+                <button type="button" id="gdrive-picker-append" class="primary">Append to sheet</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
     </div>
 
     <script src='https://code.jquery.com/jquery-2.2.4.min.js'></script>
@@ -1089,90 +1183,34 @@
             return record ? record.san : '';
         }
 
-        /**
-         * Calculate captured pieces and material advantage from FEN
-         */
-        function getCapturedPieces(fen) {
+        // Compares what each side has on the board right now, so promoted pieces
+        // count. Icons are the surplus of each piece type; the score is the net.
+        function getMaterialBalance(fen) {
             const board = String(fen || '').split(' ')[0];
+            const count = {};
+            for (const char of board) count[char] = (count[char] || 0) + 1;
 
-            // Starting counts
-            const start = { P: 8, R: 2, N: 2, B: 2, Q: 1, p: 8, r: 2, n: 2, b: 2, q: 1 };
-
-            // Current counts
-            const current = {};
-            for (const char of board) {
-                if ('PRNBQprnbq'.includes(char)) {
-                    current[char] = (current[char] || 0) + 1;
-                }
-            }
-
-            // Piece symbols and values
-            const symbols = { P: '♙', R: '♖', N: '♘', B: '♗', Q: '♕', p: '♟', r: '♜', n: '♞', b: '♝', q: '♛' };
             const values = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+            const symbols = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
+            let whiteExtra = '', blackExtra = '', score = 0;
 
-            // Order: pawns first, then minor, then major
-            const order = ['p', 'n', 'b', 'r', 'q'];
-
-            const whiteCaptured = []; // pieces white captured (black pieces missing)
-            const blackCaptured = []; // pieces black captured (white pieces missing)
-            let whiteMaterial = 0, blackMaterial = 0;
-
-            for (const pieceType of order) {
-                const whitePiece = pieceType.toUpperCase();
-                const blackPiece = pieceType;
-
-                // Missing white pieces (captured by black)
-                const missingWhite = start[whitePiece] - (current[whitePiece] || 0);
-                for (let i = 0; i < missingWhite; i++) {
-                    blackCaptured.push(symbols[whitePiece]);
-                    blackMaterial += values[pieceType];
-                }
-
-                // Missing black pieces (captured by white)
-                const missingBlack = start[blackPiece] - (current[blackPiece] || 0);
-                for (let i = 0; i < missingBlack; i++) {
-                    whiteCaptured.push(symbols[blackPiece]);
-                    whiteMaterial += values[pieceType];
-                }
+            for (const type of ['p', 'n', 'b', 'r', 'q']) {
+                const white = type.toUpperCase();
+                const diff = (count[white] || 0) - (count[type] || 0);
+                score += diff * values[type];
+                if (diff > 0) whiteExtra += symbols[white].repeat(diff);
+                if (diff < 0) blackExtra += symbols[type].repeat(-diff);
             }
-
-            const diff = whiteMaterial - blackMaterial;
-
-            return {
-                whiteCaptured,
-                blackCaptured,
-                advantage: Math.abs(diff),
-                advantageSide: diff > 0 ? 'white' : diff < 0 ? 'black' : null
-            };
+            return { whiteExtra, blackExtra, score };
         }
 
-        /**
-         * Update material display above the board
-         */
         function updateMaterialDisplay(fen) {
-            const whiteCapturedEl = document.getElementById('whiteCaptured');
-            const blackCapturedEl = document.getElementById('blackCaptured');
-            const whiteAdvantageEl = document.getElementById('whiteAdvantage');
-            const blackAdvantageEl = document.getElementById('blackAdvantage');
-
-            if (!whiteCapturedEl || !blackCapturedEl) return;
-
-            const material = getCapturedPieces(fen);
-
-            // Display captured pieces
-            whiteCapturedEl.textContent = material.whiteCaptured.join('');
-            blackCapturedEl.textContent = material.blackCaptured.join('');
-
-            // Clear advantages first
-            whiteAdvantageEl.textContent = '';
-            blackAdvantageEl.textContent = '';
-
-            // Show advantage on the appropriate side
-            if (material.advantageSide === 'white' && material.advantage > 0) {
-                whiteAdvantageEl.textContent = `+${material.advantage}`;
-            } else if (material.advantageSide === 'black' && material.advantage > 0) {
-                blackAdvantageEl.textContent = `+${material.advantage}`;
-            }
+            const material = getMaterialBalance(fen);
+            const set = (id, text) => { document.getElementById(id).textContent = text; };
+            set('whiteExtra', material.whiteExtra);
+            set('blackExtra', material.blackExtra);
+            set('whiteAdvantage', material.score > 0 ? `+${material.score}` : '');
+            set('blackAdvantage', material.score < 0 ? `+${-material.score}` : '');
         }
 
         // Same URL shape as index.html's Lichess Links modal, built from the
@@ -2687,6 +2725,505 @@
                 setAnalysisControlsLocked(false);
             }
         }
+
+
+        // ========================================================================
+        // GOOGLE SHEETS GAME PICKER (ported from index.html)
+        // ==========================================================================
+
+        const GDRIVE_CLIENT_ID = '1095683227908-7ro25k16mprkf408i3lf583gti8v759b.apps.googleusercontent.com';
+        const GDRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets';
+        const GDRIVE_PICKER_LAST_KEY = 'chessAnalysis:lastGoogleSheetGamePickerSelection';
+
+        let gdriveAccessToken = null;
+        let gdriveTokenClient = null;
+        let gdriveWorkbook = null;
+        let gdriveFileId = null;
+        let gdriveFileName = '';
+        let gdrivePickerSheetName = '';
+        let gdrivePickerMode = 'read';
+        let gdriveAutoFilledText = '';
+
+        function gdriveSetStatus(msg) {
+            var el = document.getElementById('gdriveTopStatus');
+            if (el) el.textContent = msg;
+        }
+
+        function gdrivePickerStatus(message) {
+            var el = document.getElementById('gdrive-picker-status');
+            if (el) el.textContent = message || '';
+        }
+
+        function gdrivePickerSetMode(mode) {
+            gdrivePickerMode = mode === 'write' ? 'write' : 'read';
+            var isWrite = gdrivePickerMode === 'write';
+            document.getElementById('gdrive-picker-read-mode').classList.toggle('active', !isWrite);
+            document.getElementById('gdrive-picker-read-mode').setAttribute('aria-pressed', String(!isWrite));
+            document.getElementById('gdrive-picker-write-mode').classList.toggle('active', isWrite);
+            document.getElementById('gdrive-picker-write-mode').setAttribute('aria-pressed', String(isWrite));
+            document.getElementById('gdrive-picker-read-panel').hidden = isWrite;
+            document.getElementById('gdrive-picker-write-panel').hidden = !isWrite;
+            if (isWrite) {
+                document.getElementById('gdrive-picker-write-target').textContent = gdriveFileName + ' → ' + gdrivePickerSheetName;
+                var current = document.getElementById('gdrive-picker-write-content').value;
+                if (!current.trim() || current === gdriveAutoFilledText) gdrivePickerUseCurrentBoard();
+            }
+        }
+
+        // The game as it is on the board now, including moves played there.
+        function gdrivePickerCurrentGameText() {
+            if (!moveRecords.length) return getCurrentFen();
+            var start = positions[0];
+            var header = start === new Chess().fen() ? '' : '[SetUp "1"]\n[FEN "' + start + '"]\n\n';
+            return header + boardPgnWithEvals();
+        }
+
+        function gdrivePickerUseCurrentBoard() {
+            gdriveAutoFilledText = gdrivePickerCurrentGameText();
+            document.getElementById('gdrive-picker-write-content').value = gdriveAutoFilledText;
+            gdrivePickerStatus('Current board copied into the write form. Review it, then append.');
+        }
+
+        async function gdrivePickerAppendGame() {
+            if (!gdriveAccessToken) { gdrivePickerStatus('Sign in with Google before writing.'); return; }
+            if (!gdriveFileId || !gdrivePickerSheetName) { gdrivePickerStatus('Choose a spreadsheet and sheet first.'); return; }
+            var name = document.getElementById('gdrive-picker-write-name').value.trim();
+            var content = document.getElementById('gdrive-picker-write-content').value.trim();
+            if (!name) { gdrivePickerStatus('Enter a game name before appending.'); return; }
+            if (!content) { gdrivePickerStatus('Enter PGN/FEN or use the current board before appending.'); return; }
+
+            var button = document.getElementById('gdrive-picker-append');
+            button.disabled = true;
+            gdrivePickerStatus('Appending game to "' + gdrivePickerSheetName + '"…');
+            try {
+                var range = "'" + gdrivePickerSheetName.replace(/'/g, "''") + "'!A:B";
+                var encodedRange = encodeURIComponent(range).replace(/'/g, '%27');
+                var url = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(gdriveFileId) + '/values/' + encodedRange + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS';
+                var resp = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: 'Bearer ' + gdriveAccessToken,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ values: [[name, content]] })
+                });
+                if (!resp.ok) {
+                    var errData = await resp.json().catch(function() { return {}; });
+                    throw new Error(errData.error && errData.error.message ? errData.error.message : 'HTTP ' + resp.status);
+                }
+                gdriveSetStatus('Appended "' + name + '" to ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
+                gdrivePickerStatus('Appended "' + name + '" to this sheet.');
+                // Refresh the local workbook so Read mode immediately includes the new card.
+                var loaded = await gdriveLoadSpreadsheet(gdriveFileId, gdriveFileName);
+                if (loaded) {
+                    gdrivePickerRenderCards(gdrivePickerSheetName);
+                    gdrivePickerSetMode('write');
+                    gdrivePickerStatus('Appended "' + name + '". The sheet is refreshed; switch to Read to see the new card.');
+                } else {
+                    gdrivePickerStatus('Appended "' + name + '", but the sheet could not be refreshed. Reopen this sheet to see the new card.');
+                }
+                document.getElementById('gdrive-picker-write-name').value = '';
+                document.getElementById('gdrive-picker-write-content').value = '';
+            } catch (err) {
+                gdrivePickerStatus('Could not append game: ' + err.message);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function gdrivePickerReadLastSelection() {
+            try {
+                var saved = JSON.parse(localStorage.getItem(GDRIVE_PICKER_LAST_KEY) || 'null');
+                if (saved && saved.fileId && saved.fileName && saved.sheetName) return saved;
+            } catch (e) {}
+            return null;
+        }
+
+        function gdrivePickerRememberSelection(sheetName) {
+            if (!gdriveFileId || !gdriveFileName || !sheetName) return;
+            try {
+                localStorage.setItem(GDRIVE_PICKER_LAST_KEY, JSON.stringify({
+                    fileId: gdriveFileId,
+                    fileName: gdriveFileName,
+                    sheetName: sheetName
+                }));
+            } catch (e) {}
+        }
+
+        function gdrivePickerForgetLastSelection() {
+            try { localStorage.removeItem(GDRIVE_PICKER_LAST_KEY); } catch (e) {}
+        }
+
+        function gdriveClearPickerSelection() {
+            document.getElementById('gdrive-picker-files').hidden = false;
+            document.getElementById('gdrive-picker-tools').hidden = false;
+            document.getElementById('gdrive-picker-sheet-section').hidden = true;
+            document.getElementById('gdrive-picker-card-section').hidden = true;
+            document.getElementById('gdrive-picker-sheets').replaceChildren();
+            document.getElementById('gdrive-picker-cards').replaceChildren();
+            document.getElementById('gdrive-picker-back-btn').hidden = true;
+            document.getElementById('gdrive-picker-back-btn').textContent = 'Back';
+            document.getElementById('gdrive-picker-title').textContent = 'Choose a Google spreadsheet';
+            gdrivePickerSheetName = '';
+            gdrivePickerSetMode('read');
+        }
+
+        window.gdriveClosePicker = function() {
+            var modal = document.getElementById('gdrive-picker-modal');
+            if (modal) modal.style.display = 'none';
+        };
+
+        window.gdriveOpenPicker = function() {
+            if (!gdriveAccessToken) {
+                if (gdriveTokenClient) gdriveTokenClient.requestAccessToken();
+                else gdriveSetStatus('Google API not loaded yet. Try again.');
+                return;
+            }
+            document.getElementById('gdrive-picker-modal').style.display = 'flex';
+            document.getElementById('gdrive-picker-search').value = '';
+            gdriveClearPickerSelection();
+            gdrivePickerRestoreLastSelection();
+        };
+
+        async function gdrivePickerRestoreLastSelection() {
+            var saved = gdrivePickerReadLastSelection();
+            if (!saved) {
+                await gdrivePickerListFiles('');
+                return;
+            }
+
+            document.getElementById('gdrive-picker-files').hidden = true;
+            document.getElementById('gdrive-picker-tools').hidden = true;
+            gdrivePickerStatus('Opening ' + saved.fileName + ' — ' + saved.sheetName + '…');
+            var loaded = await gdriveLoadSpreadsheet(saved.fileId, saved.fileName);
+            if (loaded && gdriveWorkbook && gdriveWorkbook.Sheets[saved.sheetName]) {
+                gdrivePickerRenderCards(saved.sheetName);
+                return;
+            }
+
+            gdrivePickerForgetLastSelection();
+            await gdrivePickerListFiles('');
+            gdrivePickerStatus('Could not reopen the saved sheet. Choose a spreadsheet again.');
+        }
+
+        async function gdrivePickerListFiles(searchText) {
+            if (!gdriveAccessToken) return;
+            var filesEl = document.getElementById('gdrive-picker-files');
+            filesEl.replaceChildren();
+            gdriveClearPickerSelection();
+            filesEl.hidden = false;
+            document.getElementById('gdrive-picker-tools').hidden = false;
+            gdrivePickerStatus(searchText ? 'Searching spreadsheets…' : 'Loading recent spreadsheets…');
+
+            var q = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false";
+            if (searchText) {
+                var escapedName = searchText.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                q += " and name contains '" + escapedName + "'";
+            }
+            var params = new URLSearchParams({
+                q: q,
+                pageSize: '100',
+                orderBy: 'modifiedTime desc',
+                fields: 'files(id,name,mimeType,modifiedTime)'
+            });
+            try {
+                var resp = await fetch('https://www.googleapis.com/drive/v3/files?' + params.toString(), {
+                    headers: { Authorization: 'Bearer ' + gdriveAccessToken }
+                });
+                if (!resp.ok) {
+                    var err = await resp.json().catch(function() { return {}; });
+                    throw new Error(err.error && err.error.message ? err.error.message : 'HTTP ' + resp.status);
+                }
+                var data = await resp.json();
+                var files = data.files || [];
+                if (!files.length) {
+                    gdrivePickerStatus(searchText ? 'No spreadsheets found with that name.' : 'No recent spreadsheets found. Search by name to find one.');
+                    return;
+                }
+                gdrivePickerStatus(searchText ? 'Select a spreadsheet from the search results:' : 'Recent spreadsheets — select one to choose a sheet:');
+                files.forEach(function(file) {
+                    var button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'gdrive-picker-file';
+                    var name = document.createElement('span');
+                    name.textContent = file.name || '(Untitled spreadsheet)';
+                    var meta = document.createElement('small');
+                    meta.textContent = file.modifiedTime ? 'Modified ' + new Date(file.modifiedTime).toLocaleString() : 'Google spreadsheet';
+                    button.append(name, meta);
+                    button.addEventListener('click', function() { gdrivePickerSelectFile(file); });
+                    filesEl.appendChild(button);
+                });
+            } catch (err) {
+                gdrivePickerStatus('Could not list spreadsheets: ' + err.message);
+            }
+        }
+
+        async function gdrivePickerSelectFile(file) {
+            gdrivePickerStatus('Loading "' + (file.name || 'spreadsheet') + '"…');
+            gdrivePickerClearSectionsAfterFiles();
+            var loaded = await gdriveLoadSpreadsheet(file.id, file.name || '(Untitled spreadsheet)');
+            if (!loaded) {
+                document.getElementById('gdrive-picker-files').hidden = false;
+                document.getElementById('gdrive-picker-tools').hidden = false;
+                var topStatus = document.getElementById('gdriveTopStatus');
+                gdrivePickerStatus('Could not open spreadsheet. ' + (topStatus ? topStatus.textContent : ''));
+                return;
+            }
+
+            document.getElementById('gdrive-picker-files').hidden = true;
+            document.getElementById('gdrive-picker-tools').hidden = true;
+            document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+            document.getElementById('gdrive-picker-title').textContent = 'Choose a sheet';
+            document.getElementById('gdrive-picker-back-btn').textContent = 'Back to spreadsheets';
+            document.getElementById('gdrive-picker-back-btn').hidden = false;
+            var section = document.getElementById('gdrive-picker-sheet-section');
+            var sheets = document.getElementById('gdrive-picker-sheets');
+            document.getElementById('gdrive-picker-sheet-heading').textContent = 'Sheets in ' + gdriveFileName;
+            sheets.replaceChildren();
+            section.hidden = false;
+            gdriveWorkbook.SheetNames.forEach(function(sheetName) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'gdrive-picker-sheet';
+                button.textContent = sheetName;
+                button.addEventListener('click', function() {
+                    sheets.querySelectorAll('.gdrive-picker-sheet').forEach(function(item) { item.classList.remove('active'); });
+                    button.classList.add('active');
+                    gdrivePickerRenderCards(sheetName);
+                });
+                sheets.appendChild(button);
+            });
+            gdrivePickerStatus('');
+        }
+
+        function gdrivePickerClearSectionsAfterFiles() {
+            document.getElementById('gdrive-picker-sheet-section').hidden = true;
+            document.getElementById('gdrive-picker-card-section').hidden = true;
+            document.getElementById('gdrive-picker-sheets').replaceChildren();
+            document.getElementById('gdrive-picker-cards').replaceChildren();
+            gdrivePickerSheetName = '';
+        }
+
+        function gdrivePickerLooksLikeHeader(row) {
+            var first = String(row && row[0] || '').trim().toLowerCase();
+            var second = String(row && row[1] || '').trim().toLowerCase();
+            var nameWords = ['name', 'title', 'opening', 'front', 'game', 'label'];
+            var pgnWords = ['pgn', 'fen', 'moves', 'back', 'game pgn', 'position', 'pgn/fen', 'fen/pgn', 'pgn / fen', 'fen / pgn'];
+            return nameWords.indexOf(first) >= 0 && pgnWords.indexOf(second) >= 0;
+        }
+
+        function gdrivePickerRenderCards(sheetName) {
+            if (!gdriveWorkbook || !gdriveWorkbook.Sheets[sheetName]) return;
+            var sheet = gdriveWorkbook.Sheets[sheetName];
+            var rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: true });
+            var firstDataIndex = rawRows.length && gdrivePickerLooksLikeHeader(rawRows[0]) ? 1 : 0;
+            var cards = document.getElementById('gdrive-picker-cards');
+            var section = document.getElementById('gdrive-picker-card-section');
+            var records = [];
+
+            rawRows.forEach(function(row, index) {
+                if (index < firstDataIndex) return;
+                row = row || [];
+                var name = String(row[0] == null ? '' : row[0]).trim();
+                var content = String(row[1] == null ? '' : row[1]).trim()
+                    .replace(/\[(\w+) ""(.*?)""\]/g, '[$1 "$2"]');   // CSV-doubled quotes; leaves [Event ""] alone
+                if (!name && !content) return;
+                records.push({ name: name || ('Game ' + (index + 1)), content: content, sheetRow: index + 1 });
+            });
+
+            gdrivePickerSheetName = sheetName;
+            gdrivePickerRememberSelection(sheetName);
+            gdrivePickerSetMode('read');
+            document.getElementById('gdrive-picker-card-heading').textContent = sheetName + ' — choose a game (column 2 loads to the board)';
+            cards.replaceChildren();
+            document.getElementById('gdrive-picker-sheet-section').hidden = true;
+            section.hidden = false;
+            document.getElementById('gdrive-picker-title').textContent = 'Choose a game';
+            document.getElementById('gdrive-picker-back-btn').textContent = 'Back to sheets';
+            document.getElementById('gdrive-picker-back-btn').hidden = false;
+            document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+
+            if (!records.length) {
+                gdrivePickerStatus('This sheet has no game rows.');
+                return;
+            }
+
+            records.forEach(function(record) {
+                var card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'gdrive-picker-card';
+                card.disabled = !record.content;
+                var title = document.createElement('span');
+                title.className = 'gdrive-picker-card-title';
+                title.textContent = record.name;
+                var preview = document.createElement('span');
+                preview.className = 'gdrive-picker-card-preview';
+                preview.textContent = record.content ? (record.content.length > 230 ? record.content.slice(0, 230) + '…' : record.content) : 'No PGN/FEN in column 2';
+                var meta = document.createElement('span');
+                meta.className = 'gdrive-picker-card-meta';
+                meta.textContent = 'Row ' + record.sheetRow + (record.content ? ' · click to load' : ' · empty');
+                card.append(title, preview, meta);
+                card.addEventListener('click', function() { gdrivePickerLoadCard(record); });
+                cards.appendChild(card);
+            });
+            gdrivePickerStatus(records.length + ' game row' + (records.length === 1 ? '' : 's') + ' in "' + sheetName + '". Scroll and choose one to load it on the board.');
+        }
+
+        function loadFenOntoBoard(fen) {
+            const chess = new Chess();
+            if (!chess.load(fen)) throw new Error('Invalid FEN');
+            window.game = chess;
+            positions = [chess.fen()];
+            moveRecords = [];
+            window.startTurn = chess.turn();
+            window.startMoveNum = parseInt(chess.fen().split(' ')[5], 10) || 1;
+            currentIndex = 0;
+            activeVariation = null;
+            startEvalWhite = null;
+            window.boardPvMap = {};
+            window.boardAiEvalCache = {};
+            document.getElementById('progress').style.display = 'none';
+            setCurrentIndex(0, false);
+            setStatus('ready', 'Loaded FEN position — no moves');
+        }
+
+        function gdrivePickerLoadCard(record) {
+            var text = String(record.content || '').trim();
+            if (!text) return;
+            if (isAnalyzing) {
+                gdrivePickerStatus('Analysis is running. Load the game after it finishes.');
+                return;
+            }
+            // The two move counters are optional; chess.js needs them, so add them.
+            var fenMatch = text.match(/^([rnbqkp1-8\/]+\s+[wb]\s+(?:-|[KQkq]+)\s+(?:-|[a-h][36]))(\s+\d+\s+\d+)?$/i);
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function() {});
+                if (fenMatch) {
+                    loadFenOntoBoard(fenMatch[1] + (fenMatch[2] || ' 0 1'));
+                    document.getElementById('pgnInput').value = '';   // don't leave the previous game there
+                } else {
+                    document.getElementById('pgnInput').value = text;
+                    applyPgnStringToBoard(text);
+                    setStatus('ready', 'Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
+                }
+                gdriveSetStatus('Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
+                gdrivePickerStatus('Loaded "' + record.name + '" onto the board.');
+                window.gdriveClosePicker();
+            } catch (err) {
+                gdrivePickerStatus('Could not load "' + record.name + '": ' + err.message);
+            }
+        }
+
+        document.getElementById('gdrive-picker-search-btn').addEventListener('click', function() {
+            gdrivePickerListFiles(document.getElementById('gdrive-picker-search').value.trim());
+        });
+        document.getElementById('gdrive-picker-read-mode').addEventListener('click', function() {
+            gdrivePickerSetMode('read');
+            gdrivePickerStatus('Choose a game to load its column B PGN/FEN onto the board.');
+        });
+        document.getElementById('gdrive-picker-write-mode').addEventListener('click', function() {
+            gdrivePickerSetMode('write');
+        });
+        document.getElementById('gdrive-picker-use-board').addEventListener('click', gdrivePickerUseCurrentBoard);
+        document.getElementById('gdrive-picker-append').addEventListener('click', gdrivePickerAppendGame);
+        document.getElementById('gdrive-picker-search').addEventListener('keydown', function(event) {
+            if (event.key === 'Enter') gdrivePickerListFiles(this.value.trim());
+        });
+        document.getElementById('gdrive-picker-recent-btn').addEventListener('click', function() {
+            document.getElementById('gdrive-picker-search').value = '';
+            gdrivePickerListFiles('');
+        });
+        document.getElementById('gdrive-picker-back-btn').addEventListener('click', function() {
+            var cards = document.getElementById('gdrive-picker-card-section');
+            var sheets = document.getElementById('gdrive-picker-sheet-section');
+            if (!cards.hidden) {
+                cards.hidden = true;
+                sheets.hidden = false;
+                document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+                document.getElementById('gdrive-picker-title').textContent = 'Choose a sheet';
+                this.textContent = 'Back to spreadsheets';
+                gdrivePickerStatus('');
+            } else if (!sheets.hidden) {
+                sheets.hidden = true;
+                document.getElementById('gdrive-picker-files').hidden = false;
+                document.getElementById('gdrive-picker-tools').hidden = false;
+                document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+                document.getElementById('gdrive-picker-title').textContent = 'Choose a Google spreadsheet';
+                this.hidden = true;
+                gdrivePickerStatus('Select a spreadsheet to choose one of its sheets.');
+            }
+        });
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') window.gdriveClosePicker();
+        });
+
+        async function gdriveLoadSpreadsheet(fileId, fileName) {
+            try {
+                gdriveFileId = fileId;
+                gdriveFileName = fileName || gdriveFileName;
+                gdriveWorkbook = null;
+                var exportMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+                var resp = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '/export?mimeType=' + encodeURIComponent(exportMime), {
+                    headers: { Authorization: 'Bearer ' + gdriveAccessToken }
+                });
+                if (!resp.ok) throw new Error('Export failed');
+                var arrayBuffer = await resp.arrayBuffer();
+                gdriveWorkbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+
+                gdriveSetStatus('Loaded "' + fileName + '" — ' + gdriveWorkbook.SheetNames.length + ' sheets');
+                return true;
+            } catch (err) {
+                gdriveSetStatus('Error: ' + err.message);
+                return false;
+            }
+        }
+
+        // Google OAuth
+        function gdriveInitClient() {
+            if (window.google && window.google.accounts) {
+                gdriveTokenClient = window.google.accounts.oauth2.initTokenClient({
+                    client_id: GDRIVE_CLIENT_ID,
+                    scope: GDRIVE_SCOPES,
+                    callback: function(response) {
+                        if (response.access_token) {
+                            gdriveAccessToken = response.access_token;
+                            document.getElementById('gnSignInBtn').textContent = 'Sign out of Google';
+                            document.getElementById('gnRecentBtn').disabled = false;
+                            document.getElementById('gdriveTopStatus').textContent = 'Signed in to Google Sheets';
+                            gdriveSetStatus('Signed in. Choose a spreadsheet to browse games.');
+                            gdriveOpenPicker();
+                        }
+                    },
+                });
+            }
+        }
+
+        const checkGoogle = setInterval(function() {
+            if (window.google && window.google.accounts) {
+                clearInterval(checkGoogle);
+                gdriveInitClient();
+            }
+        }, 200);
+
+        window.gdriveSignIn = function() {
+            if (gdriveAccessToken) {
+                gdriveAccessToken = null;
+                gdriveWorkbook = null;
+                gdriveFileId = null;
+                gdriveFileName = '';
+                document.getElementById('gnSignInBtn').textContent = 'Sign in with Google';
+                document.getElementById('gnRecentBtn').disabled = true;
+                document.getElementById('gdriveTopStatus').textContent = 'Signed out';
+                gdriveClosePicker();
+                gdriveSetStatus('Signed out');
+                return;
+            }
+            if (gdriveTokenClient) {
+                gdriveTokenClient.requestAccessToken();
+            } else {
+                gdriveSetStatus('Google API not loaded yet. Try again.');
+            }
+        };
 
         // ========================================================================
         // INIT
