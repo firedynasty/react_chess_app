@@ -14654,6 +14654,7 @@ End with a Socratic question about a specific position to help me learn.`
             const analyzeWithChessCoach = async () => {
                 // Priority: Textarea content > Loaded report
                 let contentToAnalyze = inputValue.trim();
+                const usedPastedText = !!contentToAnalyze;
 
                 if (!contentToAnalyze) {
                     // Try loaded reports
@@ -14684,7 +14685,7 @@ End with a Socratic question about a specific position to help me learn.`
                 setInputValue('');
 
                 // Build the query with pre-defined prompt (structured move-by-move coaching)
-                const query = `You are an expert chess coach analyzing a student's game. You are given a Stockfish analysis report. It contains:
+                let query = `You are an expert chess coach analyzing a student's game. You are given a Stockfish analysis report. It contains:
 - GAME PGN and ANNOTATED PGN. In the ANNOTATED PGN, bad moves are marked ? / ??.
 - IMPORTANT — how to read the parentheses: a variation in parentheses immediately AFTER a flagged move shows the engine's best continuation from that position — what should have been played INSTEAD of the flagged move. Its FIRST move is for the SAME side and SAME move number as the flagged move. Example: "13. a3? ( 13. Bxa4 bxa4 14. Qxa4+ ) Nc3" means White should have played 13. Bxa4 instead of 13. a3. The move after the parenthesis (13... Nc3) is NOT the best move — it is the opponent's reply that was actually played.
 - A MISTAKES & BLUNDERS section listing each error with the evaluation before → after and the eval swing
@@ -14702,7 +14703,7 @@ Go through EVERY move listed in the MISTAKES & BLUNDERS section, in game order. 
 - The lesson: one sentence on the pattern to remember
 
 ## Missed Tactics
-Tactical patterns the student missed (forks, pins, skewers, discovered attacks, etc.). If none, say so.
+Tactical patterns the student missed. If a VERIFIED FACTS section is appended after the game data, name only the tactics listed there (hanging piece, fork, winning capture, punishment line) and do not invent others. If there is no such section, or none apply, say so.
 
 ## Strategic Themes
 The strategic concepts relevant to this game (pawn structure, piece activity, king safety, etc.). When referencing chess principles from the knowledge base, cite them explicitly.
@@ -14725,6 +14726,26 @@ ${contentToAnalyze}`;
                 // Call RAG API
                 setIsLoading(true);
                 setMessages(prev => [...prev, { role: 'user', content: 'Analyze this game with chess coaching principles...' }]);
+
+                // VERIFIED FACTS: for each move with an engine alternative on the board, the
+                // same chess.js/Stockfish facts the AI-comments feature uses (hanging pieces,
+                // forks, winning captures, what the best reply wins). Only when the coach is
+                // reading the board's game, not text pasted into the box.
+                if (!usedPastedText) {
+                    try {
+                        if (typeof aiMoveFacts === 'function' && typeof aiPunishLines === 'function' && window.moveTree) {
+                            const flagged = [];
+                            for (let n = window.moveTree.children && window.moveTree.children[0]; n && n.san; n = n.children && n.children[0]) {
+                                if (n.parent && n.parent.children && n.parent.children.length > 1) flagged.push(n);
+                            }
+                            if (flagged.length) {
+                                const punish = await aiPunishLines(flagged.map(n => n.fen));
+                                const facts = flagged.map(n => aiMoveFacts(n, punish[n.fen])).join('\n');
+                                query += '\n\nVERIFIED FACTS (computed by Stockfish and chess.js; they are correct. Use them for the explanations and Missed Tactics; do not contradict them or invent threats that are not listed):\n' + facts;
+                            }
+                        }
+                    } catch (e) { console.warn('Coach facts skipped:', e); }
+                }
 
                 try {
                     const response = await fetch('/api/rag-chess', {
