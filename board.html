@@ -2384,7 +2384,7 @@
             try { key = (localStorage.getItem('sbReportAccessCode') || '').trim(); } catch (e) { }
             if (!key && aiIsLocalServer()) key = 'local';
             if (!key) {
-                key = (prompt('AI comments need an access code (or your own OpenAI API key, sk-…):') || '').trim();
+                key = (prompt('AI comments need an access code (or your own Gemini API key, AIza…):') || '').trim();
                 if (key) { try { localStorage.setItem('sbReportAccessCode', key); } catch (e) { } }
             }
             if (!key) { showToast('AI comments cancelled — no access code'); return; }
@@ -2418,9 +2418,9 @@
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
-                            model: 'gpt-4.1-mini',
-                            accessCode: key.indexOf('sk-') === 0 ? undefined : key,
-                            userApiKey: key.indexOf('sk-') === 0 ? key : undefined,
+                            model: 'gemini-2.5-flash-lite',
+                            accessCode: /^(sk-|AIza)/.test(key) ? undefined : key,
+                            userApiKey: /^(sk-|AIza)/.test(key) ? key : undefined,
                             messages: [{
                                 role: 'user',
                                 content: onVars

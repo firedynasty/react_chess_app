@@ -1,6 +1,7 @@
 // Vercel Serverless Function for OpenAI Chat
 // Environment variables (set in Vercel dashboard):
 // - OPENAI_API_KEY: Your OpenAI API key (server-side only, NOT exposed to client)
+// - GEMINI_API_KEY: Your Gemini API key, used when the request's model starts with "gemini"
 // - ACCESS_CODE: Password users must enter to use Stanley's key
 
 export default async function handler(req, res) {
@@ -21,6 +22,10 @@ export default async function handler(req, res) {
 
   const { messages, model, accessCode, userApiKey } = req.body;
 
+  // gemini-* models go to Google's OpenAI-compatible endpoint; everything else to OpenAI
+  const useGemini = typeof model === 'string' && model.indexOf('gemini') === 0;
+  const providerName = useGemini ? 'Gemini' : 'OpenAI';
+
   // Determine which API key to use
   let apiKey;
 
@@ -33,7 +38,7 @@ export default async function handler(req, res) {
     if (accessCode !== validAccessCode) {
       return res.status(401).json({ error: 'Invalid access code' });
     }
-    apiKey = process.env.OPENAI_API_KEY;
+    apiKey = useGemini ? process.env.GEMINI_API_KEY : process.env.OPENAI_API_KEY;
   } else {
     return res.status(400).json({ error: 'No API key or access code provided' });
   }
@@ -44,7 +49,10 @@ export default async function handler(req, res) {
 
   try {
     // Use standard Chat Completions API
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    const endpoint = useGemini
+      ? 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions'
+      : 'https://api.openai.com/v1/chat/completions';
+    const response = await fetch(endpoint, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -58,13 +66,14 @@ export default async function handler(req, res) {
     });
 
     const responseText = await response.text();
-    console.log('OpenAI response status:', response.status);
+    console.log(providerName + ' response status:', response.status);
 
     if (!response.ok) {
-      let errorMessage = 'OpenAI API request failed';
+      let errorMessage = providerName + ' API request failed';
       try {
         const errorData = JSON.parse(responseText);
-        errorMessage = errorData.error?.message || errorMessage;
+        const e0 = Array.isArray(errorData) ? errorData[0] : errorData;   // Gemini wraps errors in an array
+        errorMessage = e0?.error?.message || errorMessage;
       } catch (e) {
         errorMessage = responseText || errorMessage;
       }
@@ -74,13 +83,13 @@ export default async function handler(req, res) {
     const data = JSON.parse(responseText);
     if (!data.choices || !data.choices[0] || !data.choices[0].message) {
       console.error('Unexpected response structure:', data);
-      throw new Error('Unexpected response from OpenAI');
+      throw new Error('Unexpected response from ' + providerName);
     }
     const assistantContent = data.choices[0].message.content;
 
     return res.status(200).json({ content: assistantContent });
   } catch (error) {
-    console.error('OpenAI API error:', error);
-    return res.status(500).json({ error: error.message || 'Failed to get response from OpenAI' });
+    console.error(providerName + ' API error:', error);
+    return res.status(500).json({ error: error.message || 'Failed to get response from ' + providerName });
   }
 }
