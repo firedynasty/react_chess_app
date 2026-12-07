@@ -1,0 +1,3289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Board</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.css">
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 14px;
+            background: #1a1a2e;
+            color: #eee;
+            min-height: 100vh;
+        }
+        h1 {
+            color: #00d4ff;
+            text-align: center;
+            font-size: 20px;
+            margin: 6px 0 12px;
+        }
+        .game-row {
+            display: flex;
+            align-items: flex-start;
+            gap: 16px;
+            margin-bottom: 12px;
+        }
+        .board-column {
+            flex: 0 0 420px;
+            width: 420px;
+            max-width: 420px;
+            min-width: 0;
+        }
+        #status {
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 9px 12px;
+            margin-bottom: 12px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            min-height: 38px;
+        }
+        .status-dot {
+            width: 11px;
+            height: 11px;
+            border-radius: 50%;
+            background: #888;
+            flex-shrink: 0;
+        }
+        .status-dot.ready { background: #51cf66; }
+        .status-dot.working { background: #ffd43b; animation: pulse 1s infinite; }
+        .status-dot.error { background: #ff6b6b; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+        #statusText { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .board-wrap {
+            width: 100%;
+            max-width: 420px;
+            margin: 0 auto 10px;
+        }
+        #myBoard2 {
+            width: 100%;
+            border: 4px solid transparent;
+        }
+        body.signals-off #commentSlot { visibility: hidden; }
+        #commentSlot {
+            width: 100%;
+            height: 72px;
+            margin: 0 auto 10px;
+            padding: 8px 10px;
+            overflow-y: auto;
+            overflow-wrap: anywhere;
+            white-space: pre-wrap;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            color: #d8d8e8;
+            font-size: 13px;
+            line-height: 18px;
+        }
+        .btn-row {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            justify-content: center;
+            margin: 10px 0;
+        }
+        button {
+            background: #16213e;
+            color: #eee;
+            border: 1px solid #3a3a5a;
+            border-radius: 6px;
+            padding: 8px 14px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        #pressureSideBtn { display: none; }
+        body.pressure-on #pressureSideBtn { display: inline-block; }
+        #lichessHereBtn {
+            background: #629924;
+            color: white;
+            border: none;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        #lichessHereBtn:hover:not(:disabled) { border-color: #629924; color: white; background: #6fa92b; }
+        button:hover:not(:disabled) { border-color: #00d4ff; color: #00d4ff; }
+        button:disabled { opacity: 0.4; cursor: default; }
+        .analysis-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        #loadBtn, #getEvalBtn, #analyzeBtn, #aiCommentsBtn, #copyBoardPgnBtn {
+            flex: 1;
+            min-width: 0;
+            font-weight: bold;
+            font-size: 16px;
+            padding: 12px;
+        }
+        #loadBtn, #getEvalBtn {
+            border-color: #00d4ff;
+            color: #00d4ff;
+        }
+        #analyzeBtn {
+            background: #00d4ff;
+            color: #1a1a2e;
+            border: none;
+        }
+        #analyzeBtn:hover:not(:disabled) { background: #33dcff; color: #1a1a2e; }
+        #aiCommentsBtn {
+            background: #9b59b6;
+            color: white;
+            border: none;
+            font-size: 13px;
+        }
+        #aiCommentsBtn:hover:not(:disabled) { background: #ad6bc5; color: white; }
+        #copyBoardPgnBtn {
+            background: #27ae60;
+            color: white;
+            border: none;
+            font-size: 13px;
+        }
+        #copyBoardPgnBtn:hover:not(:disabled) { background: #2ecc71; color: white; }
+        .chesscom-import-bar {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+        }
+        .chesscom-import-bar label { font-size: 14px; font-weight: bold; }
+        #chesscom-username {
+            flex: 1;
+            min-width: 150px;
+            background: #0f0f1e;
+            color: #eee;
+            border: 1px solid #3a3a5a;
+            border-radius: 6px;
+            padding: 8px 10px;
+            font-size: 14px;
+        }
+        #num-games, #game-dropdown {
+            background: #0f0f1e;
+            color: #eee;
+            border: 1px solid #3a3a5a;
+            border-radius: 6px;
+            padding: 8px;
+            font-size: 14px;
+        }
+        #game-selection-container {
+            display: none;
+            margin-bottom: 10px;
+            padding: 10px;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+        }
+        #game-selection-container label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 13px;
+            color: #aaa;
+        }
+        #game-dropdown { width: 100%; }
+        #game-details { margin-top: 8px; font-size: 12px; color: #bbb; }
+        #game-details p { margin: 3px 0; }
+        .chesscom-message {
+            margin-bottom: 10px;
+            padding: 8px 10px;
+            border-radius: 6px;
+            font-size: 13px;
+            background: #16213e;
+            border: 1px solid #3a3a5a;
+        }
+        .chesscom-message.success { color: #51cf66; border-color: #51cf66; }
+        .chesscom-message.error { color: #ff6b6b; border-color: #ff6b6b; }
+        .chesscom-message.info { color: #00d4ff; }
+        .chesscom-spinner {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 2px solid #555;
+            border-top-color: #00d4ff;
+            border-radius: 50%;
+            animation: chesscom-spin 0.8s linear infinite;
+        }
+        @keyframes chesscom-spin { to { transform: rotate(360deg); } }
+        #pgnInput {
+            width: 100%;
+            min-height: 110px;
+            background: #0f0f1e;
+            color: #eee;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 10px;
+            font-family: 'SF Mono', Menlo, Consolas, monospace;
+            font-size: 13px;
+            resize: vertical;
+        }
+        #progress {
+            margin: 10px 0;
+            display: none;
+        }
+        #progressBar {
+            height: 6px;
+            background: #0f0f1e;
+            border-radius: 3px;
+            overflow: hidden;
+            margin-bottom: 6px;
+        }
+        #progressFill {
+            height: 100%;
+            width: 0%;
+            background: #00d4ff;
+            transition: width 0.2s;
+        }
+        #progressText { font-size: 12px; color: #aaa; }
+        #moveList {
+            flex: 1;
+            min-width: 220px;
+            height: 524px;
+            background: #16213e;
+            border: 1px solid #2a2a4a;
+            border-radius: 8px;
+            padding: 8px;
+            overflow-y: auto;
+            font-size: 13px;
+        }
+        #moveList .hint { color: #888; text-align: center; margin: 18px 0; font-size: 13px; }
+        .move-item {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 8px;
+            border-radius: 6px;
+            cursor: pointer;
+            border: 1px solid transparent;
+        }
+        .move-item:hover { background: #1f2a4a; }
+        .move-item.current { background: #1f2a4a; border-color: #00d4ff; }
+        .move-item.mistake { background: rgba(255, 169, 77, 0.12); border-left: 3px solid #ffa94d; }
+        .move-item.blunder { background: rgba(255, 107, 107, 0.14); border-left: 3px solid #ff6b6b; }
+        .move-label { color: #888; min-width: 42px; font-size: 12px; }
+        .move-san { font-weight: bold; min-width: 60px; }
+        .move-mark { font-weight: bold; }
+        .move-mark.blunder-mark { color: #ff6b6b; }
+        .move-mark.mistake-mark { color: #ffa94d; }
+        .move-mark.dubious-mark { color: #ffd43b; }
+        .move-comment { font-size: 11px; line-height: 1; }
+        .move-eval { color: #00d4ff; font-variant-numeric: tabular-nums; }
+        .move-flag {
+            font-size: 10px;
+            font-weight: bold;
+            text-transform: uppercase;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: #ffa94d;
+            color: #1a1a2e;
+        }
+        .blunder .move-flag { background: #ff6b6b; }
+        .move-best { color: #51cf66; font-size: 12px; width: 100%; padding-left: 48px; }
+        .move-variations { width: 100%; padding-left: 48px; display: grid; gap: 4px; }
+        .variation-line {
+            padding: 3px 6px;
+            border: 0;
+            border-radius: 4px;
+            background: transparent;
+            color: #b9b9d0;
+            font-family: 'SF Mono', Menlo, Consolas, monospace;
+            font-size: 11px;
+            line-height: 1.45;
+            text-align: left;
+            white-space: normal;
+        }
+        .variation-line:hover:not(:disabled), .variation-line.current {
+            background: #1f2a4a;
+            color: #00d4ff;
+        }
+        #moveList.locked { pointer-events: none; }
+
+        @media (max-width: 699px) {
+            .game-row { flex-direction: column; }
+            .board-column {
+                flex: none;
+                width: 100%;
+                max-width: 420px;
+                margin: 0 auto;
+            }
+            #moveList {
+                width: 100%;
+                min-width: 0;
+                height: auto;
+                max-height: 340px;
+            }
+        }
+        .gdrive-picker-overlay { display:none; position:fixed; inset:0; z-index:12000; background:rgba(0,0,0,.78); align-items:center; justify-content:center; padding:18px; }
+        .gdrive-picker-panel { width:min(980px, 96vw); max-height:90vh; overflow:hidden; display:flex; flex-direction:column; background:#101a2d; border:1px solid #2873a3; border-radius:12px; box-shadow:0 18px 60px rgba(0,0,0,.65); color:#eee; }
+        .gdrive-picker-head { display:flex; align-items:center; gap:12px; padding:14px 18px; border-bottom:1px solid #263750; }
+        .gdrive-picker-head h2 { margin:0; color:#61dafb; font-size:18px; }
+        .gdrive-picker-head button { margin-left:auto; background:transparent; border:0; color:#aaa; font-size:24px; cursor:pointer; }
+        #gdrive-picker-back-btn:not([hidden]) + button { margin-left:0 !important; }
+        .gdrive-picker-tools { display:flex; flex-wrap:wrap; gap:8px; padding:12px 18px; border-bottom:1px solid #263750; }
+        .gdrive-picker-tools input { flex:1 1 240px; min-width:0; padding:9px 11px; border-radius:6px; border:1px solid #34506f; background:#0b1423; color:#eee; }
+        .gdrive-picker-tools button, .gdrive-picker-sheet { padding:8px 12px; border:1px solid #2873a3; border-radius:6px; background:#12365a; color:#e8f7ff; cursor:pointer; }
+        .gdrive-picker-tools button:hover, .gdrive-picker-sheet:hover { background:#1c527f; }
+        .gdrive-picker-content { flex:1 1 auto; min-height:0; overflow-y:auto; padding:14px 18px 20px; }
+        .gdrive-picker-status { min-height:18px; margin-bottom:10px; color:#9eabbc; font-size:13px; }
+        .gdrive-picker-file { display:flex; flex-direction:column; gap:3px; width:100%; margin:0 0 7px; padding:10px 12px; text-align:left; border:1px solid #293b55; border-radius:7px; background:#15243a; color:#eee; cursor:pointer; }
+        .gdrive-picker-file:hover { border-color:#61dafb; background:#1a2d48; }
+        .gdrive-picker-file small { color:#93a6bc; }
+        .gdrive-picker-section { margin-top:16px; }
+        .gdrive-picker-section h3 { margin:0 0 8px; color:#b7d9ed; font-size:14px; }
+        .gdrive-picker-sheets { display:flex; flex-wrap:wrap; gap:7px; }
+        .gdrive-picker-sheet.active { background:#198754; border-color:#28a745; }
+        .gdrive-picker-cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:9px; max-height:52vh; overflow-y:auto; padding:2px 5px 2px 2px; }
+        .gdrive-picker-card { min-width:0; padding:11px 12px; text-align:left; border:1px solid #2a405d; border-radius:8px; background:#15243a; color:#eee; cursor:pointer; }
+        .gdrive-picker-card:hover { border-color:#61dafb; background:#1a2d48; }
+        .gdrive-picker-card:disabled { cursor:default; opacity:.55; }
+        .gdrive-picker-card-title { display:block; margin-bottom:6px; color:#fff; font-weight:700; overflow-wrap:anywhere; }
+        .gdrive-picker-card-preview { display:block; color:#a8b8cb; font:12px/1.45 monospace; max-height:70px; overflow:hidden; white-space:pre-wrap; overflow-wrap:anywhere; }
+        .gdrive-picker-card-meta { display:block; margin-top:7px; color:#61dafb; font-size:11px; }
+        .gdrive-picker-mode-toggle { display:flex; gap:7px; margin:0 0 12px; }
+        .gdrive-picker-mode-toggle button { padding:7px 16px; border:1px solid #2873a3; border-radius:6px; background:#12365a; color:#e8f7ff; cursor:pointer; }
+        .gdrive-picker-mode-toggle button.active { background:#198754; border-color:#28a745; color:#fff; font-weight:700; }
+        .gdrive-picker-write { display:grid; gap:10px; max-width:760px; }
+        .gdrive-picker-write[hidden] { display:none; }
+        .gdrive-picker-write label { display:grid; gap:5px; color:#b7d9ed; font-size:13px; }
+        .gdrive-picker-write input, .gdrive-picker-write textarea { width:100%; padding:9px 11px; border:1px solid #34506f; border-radius:6px; background:#0b1423; color:#eee; font:13px/1.45 monospace; }
+        .gdrive-picker-write textarea { min-height:230px; resize:vertical; }
+        .gdrive-picker-write-actions { display:flex; flex-wrap:wrap; gap:8px; }
+        .gdrive-picker-write-actions button { padding:8px 13px; border:1px solid #2873a3; border-radius:6px; background:#12365a; color:#e8f7ff; cursor:pointer; }
+        .gdrive-picker-write-actions button.primary { background:#198754; border-color:#28a745; font-weight:700; }
+        .gdrive-picker-write-actions button:disabled { opacity:.55; cursor:wait; }
+        @media (max-width:600px) { .gdrive-picker-overlay { padding:8px; } .gdrive-picker-panel { width:100%; max-height:94vh; } .gdrive-picker-content { padding:12px; } .gdrive-picker-cards { grid-template-columns:1fr; max-height:54vh; } }
+    </style>
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <h1>Chess Board</h1>
+
+    <div class="game-row">
+        <div class="board-column">
+            <div id="status"><span id="statusDot" class="status-dot"></span><span id="statusText">Loading…</span></div>
+
+            <!-- Material Display -->
+            <div id="materialDisplay" style="display: flex; justify-content: space-between; align-items: center; width: 100%; margin-bottom: 8px; font-size: 18px; min-height: 24px;">
+              <div style="display: flex; align-items: center;">
+                <span id="blackExtra" style="color: #fff; letter-spacing: 1px;"></span>
+                <span id="blackAdvantage" style="color: #4ade80; font-weight: bold; margin-left: 6px; font-size: 14px;"></span>
+              </div>
+              <div style="display: flex; align-items: center;">
+                <span id="whiteAdvantage" style="color: #4ade80; font-weight: bold; margin-right: 6px; font-size: 14px;"></span>
+                <span id="whiteExtra" style="color: #fff; letter-spacing: 1px;"></span>
+              </div>
+            </div>
+
+            <div class="board-wrap">
+                <div id="myBoard2"></div>
+            </div>
+
+            <div id="pressureLegend" style="display:none;width:100%;margin-top:4px;text-align:center;font:bold 12px/20px sans-serif;">
+                <span style="flex:1;background:#e31a1c;color:#fff;">−3</span>
+                <span style="flex:1;background:#fc8d2b;color:#2b1500;">−2</span>
+                <span style="flex:1;background:#ffd92f;color:#3a2f00;">−1</span>
+                <span style="flex:1;background:#7d8a99;color:#fff;">0</span>
+                <span style="flex:1;background:#2ca25f;color:#fff;">+1</span>
+                <span style="flex:1;background:#1f6fe5;color:#fff;">+2</span>
+                <span style="flex:1;background:#0a1f6b;color:#fff;">+3</span>
+            </div>
+
+            <div id="commentSlot" aria-live="polite" aria-label="Comment for current move"></div>
+
+            <div class="btn-row">
+                <button id="flipBtn">Flip</button>
+                <button id="resetBtn">Reset</button>
+                <button id="prevBtn" disabled>‹ Prev</button>
+                <button id="nextBtn" disabled>Next ›</button>
+                <button id="nextVarBtn" disabled>Var ▶ /</button>
+                <button id="toggleSoundBtn" type="button" onclick="toggleChessSound()">Sound On</button>
+                <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()">Signals On</button>
+                <button id="pressureBtn" type="button" onclick="togglePressure()">👁 Pressure</button>
+                <button id="pressureSideBtn" type="button">Both</button>
+                <button id="lichessHereBtn" type="button" title="Open the highlighted move's position on the Lichess analysis board. The side to move is whatever it really is there — highlight 1...e6 and you get the position after e6 with White to move." onclick="openLichessHere()">↗ Lichess this position</button>
+            </div>
+        </div>
+
+        <div id="moveList" tabindex="0"><p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p></div>
+    </div>
+
+    <div class="chesscom-import-bar" id="chesscom-import-bar">
+        <label for="chesscom-username">Chess.com:</label>
+        <input type="text" id="chesscom-username" placeholder="Enter username" autocomplete="username">
+        <select id="num-games" class="num-games-select" aria-label="Number of games">
+            <option value="5" selected>5 games</option>
+            <option value="10">10 games</option>
+            <option value="15">15 games</option>
+            <option value="20">20 games</option>
+        </select>
+        <button type="button" id="fetch-games-btn" onclick="fetchChesscomGames()">📥 Fetch Games</button>
+    </div>
+
+    <div class="game-selection-container" id="game-selection-container">
+        <label for="game-dropdown">Select a game to load:</label>
+        <select id="game-dropdown" onchange="loadSelectedGame()">
+            <option value="">-- Select a game --</option>
+        </select>
+        <div id="game-details"></div>
+    </div>
+
+    <textarea id="pgnInput" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"></textarea>
+    <div class="analysis-actions">
+        <button id="loadBtn" type="button">Load to Board</button>
+        <button id="aiCommentsBtn" type="button" title="Add a one-line AI coaching comment to every main-line move that has a variation, comparing it with the alternative (moves that already have a comment are left alone). Under npm start this is the local Ollama model." onclick="aiCommentKeyMoves(this, { variations: true })">💬 AI comments on variation moves</button>
+        <button id="copyBoardPgnBtn" type="button" title="Copy the PGN on the board, with the AI comments and variations, to the clipboard (same as Copy PGN in index.html)" onclick="copyBoardPgn(this)">📋 Copy PGN</button>
+        <button id="getEvalBtn" type="button" disabled>Get Eval</button>
+        <button id="analyzeBtn" type="button" onclick="analyzeGame()" disabled>Analyze Game</button>
+    </div>
+
+    <!-- Google Sheets game picker — sign in, choose a spreadsheet and game card, then load it onto the board -->
+    <div style="margin-top: 10px; border-top: 1px solid #2a2a4e; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
+        <button id="gnSignInBtn" onclick="gdriveSignIn()" style="background: #6c5ce7; color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Sign in with Google</button>
+        <button id="gnRecentBtn" onclick="gdriveOpenPicker()" disabled title="Browse recent Google Sheets or search by name, then choose a sheet and game card" style="background: #137333; color: #fff; border: 1px solid #34a853; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Recent Sheets ▾</button>
+        <span id="gdriveTopStatus" style="font-size: 12px; color: #888;"></span>
+    </div>
+
+    <div id="progress">
+        <div id="progressBar"><div id="progressFill"></div></div>
+        <span id="progressText"></span>
+    </div>
+
+    <div id="gdrive-picker-modal" class="gdrive-picker-overlay" role="dialog" aria-modal="true" aria-labelledby="gdrive-picker-title" onclick="if(event.target===this)gdriveClosePicker()">
+      <section class="gdrive-picker-panel">
+        <header class="gdrive-picker-head">
+          <h2 id="gdrive-picker-title">Choose a Google spreadsheet</h2>
+          <button type="button" id="gdrive-picker-back-btn" hidden style="margin-left:auto; background:#12365a; border:1px solid #2873a3; border-radius:6px; padding:6px 10px; color:#eee; font-size:13px; cursor:pointer;">Back</button>
+          <button type="button" aria-label="Close" onclick="gdriveClosePicker()">&times;</button>
+        </header>
+        <div id="gdrive-picker-tools" class="gdrive-picker-tools">
+          <input id="gdrive-picker-search" type="search" placeholder="Find a spreadsheet by name" aria-label="Search Google spreadsheets">
+          <button type="button" id="gdrive-picker-search-btn">Search</button>
+          <button type="button" id="gdrive-picker-recent-btn">Recent</button>
+        </div>
+        <div class="gdrive-picker-content">
+          <div id="gdrive-picker-status" class="gdrive-picker-status" aria-live="polite"></div>
+          <div id="gdrive-picker-files"></div>
+          <section id="gdrive-picker-sheet-section" class="gdrive-picker-section" hidden>
+            <h3 id="gdrive-picker-sheet-heading">Sheets</h3>
+            <div id="gdrive-picker-sheets" class="gdrive-picker-sheets"></div>
+          </section>
+          <section id="gdrive-picker-card-section" class="gdrive-picker-section" hidden>
+            <h3 id="gdrive-picker-card-heading">Choose a game (column 2 loads to the board)</h3>
+            <div class="gdrive-picker-mode-toggle" role="group" aria-label="Sheet access mode">
+              <button type="button" id="gdrive-picker-read-mode" class="active" aria-pressed="true">Read</button>
+              <button type="button" id="gdrive-picker-write-mode" aria-pressed="false">Write</button>
+            </div>
+            <div id="gdrive-picker-read-panel">
+              <div id="gdrive-picker-cards" class="gdrive-picker-cards"></div>
+            </div>
+            <div id="gdrive-picker-write-panel" class="gdrive-picker-write" hidden>
+              <p style="margin:0;color:#9eabbc;font-size:13px">Append a game to <span id="gdrive-picker-write-target"></span>. The game name goes in column A and PGN/FEN in column B.</p>
+              <label>Game name
+                <input id="gdrive-picker-write-name" type="text" placeholder="Opening or game name">
+              </label>
+              <label>PGN or FEN
+                <textarea id="gdrive-picker-write-content" spellcheck="false" placeholder="Paste PGN/FEN or use the current board position"></textarea>
+              </label>
+              <div class="gdrive-picker-write-actions">
+                <button type="button" id="gdrive-picker-use-board">Use current board</button>
+                <button type="button" id="gdrive-picker-append" class="primary">Append to sheet</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </section>
+    </div>
+
+    <script src='https://code.jquery.com/jquery-2.2.4.min.js'></script>
+    <script src='https://cdnjs.cloudflare.com/ajax/libs/chessboard-js/1.0.0/chessboard-1.0.0.min.js'></script>
+    <script src="chess.min.js"></script>
+    <script>
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        window.chessSoundEnabled = true;
+        try { if (localStorage.getItem('chessSoundEnabled') === '0') window.chessSoundEnabled = false; } catch (e) {}
+
+        function syncSoundButtons() {
+            const on = window.chessSoundEnabled;
+            const full = document.getElementById('toggleSoundBtn');
+            const mini = document.getElementById('toggleSoundBtnMini');
+            if (full) { full.textContent = on ? 'Sound On' : 'Sound Off'; full.style.background = on ? '#555' : '#333'; }
+            if (mini) { mini.textContent = on ? 'Sound On' : 'Sound Off'; mini.style.opacity = on ? '1' : '0.55'; }
+        }
+        window.toggleChessSound = function() {
+            window.chessSoundEnabled = !window.chessSoundEnabled;
+            try { localStorage.setItem('chessSoundEnabled', window.chessSoundEnabled ? '1' : '0'); } catch (e) {}
+            if (window.chessSoundEnabled && ctx.state === 'suspended') ctx.resume();
+            syncSoundButtons();
+        };
+        document.addEventListener('DOMContentLoaded', syncSoundButtons);
+
+        // Board border that lights up for ?? / ? / ?! moves; toggleable so it can be
+        // switched off while stepping through the game with the arrow keys.
+        window.boardBorderEnabled = true;
+        try { if (localStorage.getItem('boardBorderEnabled') === '0') window.boardBorderEnabled = false; } catch (e) {}
+        window.lastBoardBorderColor = null;
+        window.lastBoardGlow = 'none';
+        window.applyBoardGlow = function(shadow) {
+            window.lastBoardGlow = shadow || 'none';
+            const b = document.getElementById('myBoard2');
+            if (b) b.style.boxShadow = window.boardBorderEnabled ? window.lastBoardGlow : 'none';
+        };
+        window.applyBoardBorder = function(color) {
+            window.lastBoardBorderColor = color || null;
+            const b = document.getElementById('myBoard2');
+            if (b) b.style.border = '4px solid ' + ((color && window.boardBorderEnabled) ? color : 'transparent');
+        };
+        function syncBorderButtons() {
+            const on = window.boardBorderEnabled;
+            // visibility (not display) so the board doesn't shift when toggling
+            document.body.classList.toggle('signals-off', !on);
+            const evalWrap = document.getElementById('evalBarWrap');
+            if (evalWrap) evalWrap.style.visibility = on ? 'visible' : 'hidden';
+            ['toggleBorderBtn', 'toggleBorderBtnMini'].forEach(id => {
+                const btn = document.getElementById(id);
+                if (!btn) return;
+                btn.textContent = on ? 'Signals On' : 'Signals Off';
+                if (id === 'toggleBorderBtn') btn.style.background = on ? '#555' : '#333';
+                else btn.style.opacity = on ? '1' : '0.55';
+            });
+        }
+        window.toggleBoardBorder = function() {
+            window.boardBorderEnabled = !window.boardBorderEnabled;
+            try { localStorage.setItem('boardBorderEnabled', window.boardBorderEnabled ? '1' : '0'); } catch (e) {}
+            window.applyBoardBorder(window.lastBoardBorderColor);
+            window.applyBoardGlow(window.lastBoardGlow);
+            syncBorderButtons();
+        };
+        document.addEventListener('DOMContentLoaded', syncBorderButtons);
+
+        window.playMoveSound = playMoveSound;
+        function playMoveSound(san) {
+            if (!window.chessSoundEnabled) return;
+            if (window._suppressMoveSound) return; // tab switches jump silently
+            if (!san) { playMove(); return; }
+            if (san === 'O-O' || san === 'O-O-O') { playCastle(); }
+            else if (san.includes('+') || san.includes('#')) { playCheck(); }
+            else if (san.includes('x')) { playCapture(); }
+            else { playMove(); }
+        }
+
+        function playMove() {
+            const t = ctx.currentTime;
+            const buf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const filt = ctx.createBiquadFilter();
+            filt.type = 'bandpass'; filt.frequency.value = 2400; filt.Q.value = 0.8;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.45, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+            src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+            src.start(t); src.stop(t + 0.1);
+        }
+
+        function playCapture() {
+            const t = ctx.currentTime;
+            const buf = ctx.createBuffer(1, ctx.sampleRate * 0.3, ctx.sampleRate);
+            const d = buf.getChannelData(0);
+            for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+            const src = ctx.createBufferSource();
+            src.buffer = buf;
+            const filt = ctx.createBiquadFilter();
+            filt.type = 'bandpass'; filt.frequency.value = 900; filt.Q.value = 1.2;
+            const gain = ctx.createGain();
+            gain.gain.setValueAtTime(0.9, t);
+            gain.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+            src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+            src.start(t); src.stop(t + 0.3);
+        }
+
+        function playCheck() {
+            [0, 0.12].forEach((delay, i) => {
+                const t = ctx.currentTime + delay;
+                const buf = ctx.createBuffer(1, ctx.sampleRate * 0.2, ctx.sampleRate);
+                const d = buf.getChannelData(0);
+                for (let j = 0; j < d.length; j++) d[j] = Math.random() * 2 - 1;
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                const filt = ctx.createBiquadFilter();
+                filt.type = 'bandpass';
+                filt.frequency.value = i === 0 ? 2400 : 1800;
+                filt.Q.value = 1.0;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(i === 0 ? 0.45 : 0.35, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+                src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+                src.start(t); src.stop(t + 0.2);
+            });
+        }
+
+        function playCastle() {
+            [0, 0.18].forEach(delay => {
+                const t = ctx.currentTime + delay;
+                const buf = ctx.createBuffer(1, ctx.sampleRate * 0.1, ctx.sampleRate);
+                const d = buf.getChannelData(0);
+                for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+                const src = ctx.createBufferSource();
+                src.buffer = buf;
+                const filt = ctx.createBiquadFilter();
+                filt.type = 'bandpass'; filt.frequency.value = 2200; filt.Q.value = 0.9;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.42, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+                src.connect(filt); filt.connect(gain); gain.connect(ctx.destination);
+                src.start(t); src.stop(t + 0.1);
+            });
+        }
+
+        function resumeChessSound() {
+            if (ctx.state === 'suspended') ctx.resume();
+        }
+        document.addEventListener('click', resumeChessSound, { once: true });
+        document.addEventListener('keydown', resumeChessSound, { once: true });
+
+        // ========================================================================
+        // STATE
+        // ========================================================================
+
+        let positions = [new Chess().fen()];   // positions[0] = start, positions[i+1] = after move i
+        let startEvalWhite = null;              // Eval for positions[0], also in White's view
+        let moveRecords = [];                  // { san, mark, comment, label, evalWhite, swing, severity, bestMove, variations }
+        let currentIndex = 0;
+        let activeVariation = null;             // { moveIndex, variationIndex, step }
+        window.game = new Chess();
+        window.startTurn = 'w';
+        window.startMoveNum = 1;
+
+        let stockfish = null;
+        let isReady = false;
+        let isAnalyzing = false;
+        // Engine lines and evals gathered for AI comments (keyed by FEN).
+        window.boardPvMap = {};
+        window.boardAiEvalCache = {};
+        const DEPTH = 12;
+        const VARIATION_LENGTH = 5;             // halfmoves, matching index.html
+        const MISTAKE_THRESHOLD = 100;   // 1 pawn
+        const BLUNDER_THRESHOLD = 200;   // 2 pawns
+
+        // ========================================================================
+        // CHESS.COM GAME FETCHER
+        // ========================================================================
+
+        let fetchedGames = {};
+
+        function validateUsername(username) {
+            return /^[a-zA-Z0-9_]{3,25}$/.test(username);
+        }
+
+        function extractPgnMoves(pgnText) {
+            const moveLines = [];
+            for (const line of pgnText.split('\n')) {
+                const trimmed = line.trim();
+                if (!trimmed || trimmed.startsWith('[')) continue;
+                moveLines.push(trimmed);
+            }
+
+            return moveLines.join(' ')
+                .replace(/\{[^}]*\}/g, '')
+                .replace(/\([^)]*\)/g, '')
+                .replace(/\[%[^\]]*\]/g, '')
+                .replace(/\s+/g, ' ')
+                .trim();
+        }
+
+        function extractOpeningFromPgn(pgnText) {
+            const ecoMatch = pgnText.match(/\[ECO\s+"([^"]+)"\]/);
+            const eco = ecoMatch ? ecoMatch[1] : '';
+            const openingMatch = pgnText.match(/\[Opening\s+"([^"]+)"\]/);
+            if (openingMatch && openingMatch[1] !== 'Unknown') {
+                return { eco, opening: openingMatch[1] };
+            }
+
+            const ecoUrlMatch = pgnText.match(/\[ECOUrl\s+"([^"]+)"\]/);
+            if (ecoUrlMatch && ecoUrlMatch[1].includes('/openings/')) {
+                let openingPart = ecoUrlMatch[1].split('/openings/')[1];
+                openingPart = openingPart.replace(/\.\.\..*$/, '');
+                openingPart = openingPart.replace(/-\d+\..*$/, '');
+                const openingName = openingPart.replace(/-/g, ' ');
+                if (openingName && openingName !== 'Undefined') {
+                    return { eco, opening: openingName };
+                }
+            }
+
+            return { eco, opening: '' };
+        }
+
+        function formatGameDate(timestamp) {
+            if (!timestamp) return 'Unknown';
+            return new Date(timestamp * 1000).toLocaleDateString('en-US', {
+                month: 'short', day: 'numeric'
+            });
+        }
+
+        function showChesscomMessage(message, type) {
+            clearChesscomMessages();
+            const div = document.createElement('div');
+            div.className = 'chesscom-message ' + type;
+            div.textContent = message;
+            const importBar = document.getElementById('chesscom-import-bar');
+            importBar.parentNode.insertBefore(div, importBar.nextSibling);
+            setTimeout(() => div.remove(), 5000);
+        }
+
+        function clearChesscomMessages() {
+            document.querySelectorAll('.chesscom-message').forEach(el => el.remove());
+        }
+
+        async function fetchChesscomGames() {
+            const usernameInput = document.getElementById('chesscom-username');
+            const fetchBtn = document.getElementById('fetch-games-btn');
+            const gameSelectionContainer = document.getElementById('game-selection-container');
+            const gameDropdown = document.getElementById('game-dropdown');
+            const numGamesSelect = document.getElementById('num-games');
+            const username = usernameInput.value.trim().toLowerCase();
+            const numGames = parseInt(numGamesSelect.value, 10);
+
+            if (!username) {
+                showChesscomMessage('Please enter a Chess.com username', 'error');
+                return;
+            }
+            if (!validateUsername(username)) {
+                showChesscomMessage('Invalid username format. Use 3-25 alphanumeric characters or underscores.', 'error');
+                return;
+            }
+
+            try {
+                localStorage.setItem('chesscomUsername', username);
+            } catch (e) {
+                // The fetch still works when browser storage is unavailable.
+            }
+
+            clearChesscomMessages();
+            fetchedGames = {};
+            gameDropdown.innerHTML = '<option value="">-- Select a game --</option>';
+            document.getElementById('game-details').innerHTML = '';
+            gameSelectionContainer.style.display = 'none';
+            fetchBtn.disabled = true;
+            fetchBtn.innerHTML = '<span class="chesscom-spinner"></span> Fetching...';
+
+            try {
+                const headers = { 'Accept': 'application/json' };
+                let gamesList = [];
+                const archivesResp = await fetch(
+                    `https://api.chess.com/pub/player/${username}/games/archives`,
+                    { headers }
+                );
+
+                if (archivesResp.status === 404) {
+                    throw new Error('User not found on Chess.com. Check the username and try again.');
+                }
+                if (!archivesResp.ok) throw new Error('Failed to fetch Chess.com archives.');
+
+                const archivesData = await archivesResp.json();
+                const archiveUrls = (archivesData.archives || []).slice().reverse();
+                for (const url of archiveUrls) {
+                    if (gamesList.length >= numGames) break;
+                    try {
+                        const response = await fetch(url, { headers });
+                        if (!response.ok) continue;
+                        const data = await response.json();
+                        gamesList = gamesList.concat((data.games || []).slice().reverse());
+                    } catch (e) {
+                        // Skip a failed month and continue with the other archives.
+                    }
+                }
+
+                if (gamesList.length === 0) {
+                    showChesscomMessage('No games found for this user.', 'info');
+                    return;
+                }
+
+                gamesList.sort((a, b) => (b.end_time || 0) - (a.end_time || 0));
+                const recentGames = gamesList.slice(0, numGames);
+                for (let idx = 0; idx < recentGames.length; idx++) {
+                    const game = recentGames[idx];
+                    if (!game.pgn || game.rules !== 'chess') continue;
+
+                    const white = game.white || {};
+                    const black = game.black || {};
+                    const whiteUsername = white.username || 'Unknown';
+                    const blackUsername = black.username || 'Unknown';
+                    const whiteResult = white.result || '';
+                    const blackResult = black.result || '';
+                    let opponent, resultDisplay, playerColor;
+
+                    if (username === whiteUsername.toLowerCase()) {
+                        opponent = blackUsername;
+                        playerColor = 'White';
+                        if (whiteResult === 'win') resultDisplay = 'Win';
+                        else if (blackResult === 'win') resultDisplay = 'Loss';
+                        else resultDisplay = 'Draw';
+                    } else {
+                        opponent = whiteUsername;
+                        playerColor = 'Black';
+                        if (blackResult === 'win') resultDisplay = 'Win';
+                        else if (whiteResult === 'win') resultDisplay = 'Loss';
+                        else resultDisplay = 'Draw';
+                    }
+
+                    const timeClass = game.time_class || 'unknown';
+                    const label = `Game ${idx + 1}: vs ${opponent} (${resultDisplay} as ${playerColor}) - ${timeClass} - ${formatGameDate(game.end_time)}`;
+                    const openingInfo = extractOpeningFromPgn(game.pgn);
+                    fetchedGames[label] = {
+                        pgn: extractPgnMoves(game.pgn),
+                        fullPgn: game.pgn,
+                        metadata: {
+                            white: whiteUsername,
+                            black: blackUsername,
+                            white_rating: white.rating || '?',
+                            black_rating: black.rating || '?',
+                            result: resultDisplay,
+                            player_color: playerColor,
+                            time_class: timeClass,
+                            time_control: game.time_control || '',
+                            url: game.url || '',
+                            end_time: game.end_time,
+                            eco: openingInfo.eco,
+                            opening: openingInfo.opening
+                        }
+                    };
+                }
+
+                const labels = Object.keys(fetchedGames);
+                if (labels.length === 0) {
+                    showChesscomMessage('No valid games found (games may be missing PGN data).', 'info');
+                    return;
+                }
+                for (const label of labels) {
+                    const option = document.createElement('option');
+                    option.value = label;
+                    option.textContent = label;
+                    gameDropdown.appendChild(option);
+                }
+
+                gameSelectionContainer.style.display = 'block';
+                showChesscomMessage(`Found ${labels.length} recent games!`, 'success');
+            } catch (error) {
+                showChesscomMessage(error.message || 'Failed to fetch games. Please try again.', 'error');
+                gameSelectionContainer.style.display = 'none';
+            } finally {
+                fetchBtn.disabled = isAnalyzing;
+                fetchBtn.innerHTML = '📥 Fetch Games';
+            }
+        }
+
+        function loadSelectedGame() {
+            const gameDropdown = document.getElementById('game-dropdown');
+            const gameDetails = document.getElementById('game-details');
+            const selectedLabel = gameDropdown.value;
+            if (!selectedLabel || !fetchedGames[selectedLabel]) {
+                gameDetails.innerHTML = '';
+                return;
+            }
+
+            const game = fetchedGames[selectedLabel];
+            const meta = game.metadata;
+            gameDetails.innerHTML = '';
+            const details = [
+                ['White', `${meta.white} (${meta.white_rating})`],
+                ['Black', `${meta.black} (${meta.black_rating})`]
+            ];
+            if (meta.eco || meta.opening) {
+                details.push(['Opening', `${meta.eco ? meta.eco + ' ' : ''}${meta.opening || ''}`]);
+            }
+            details.push(
+                ['Time Control', `${meta.time_class} (${meta.time_control})`],
+                ['Result', meta.result]
+            );
+            for (const [label, value] of details) {
+                const p = document.createElement('p');
+                const strong = document.createElement('strong');
+                strong.textContent = label + ': ';
+                p.appendChild(strong);
+                p.appendChild(document.createTextNode(value));
+                gameDetails.appendChild(p);
+            }
+
+            document.getElementById('pgnInput').value = game.fullPgn;
+            try {
+                applyPgnStringToBoard(game.fullPgn);
+                window.board2.orientation(meta.player_color === 'Black' ? 'black' : 'white');
+                document.getElementById('moveList').focus({ preventScroll: true });
+                analyzeGame();
+            } catch (error) {
+                setStatus('error', error.message || 'Could not load that game.');
+            }
+        }
+
+        // ========================================================================
+        // STATUS / PROGRESS
+        // ========================================================================
+
+        function setStatus(status, text) {
+            const dot = document.getElementById('statusDot');
+            const textEl = document.getElementById('statusText');
+            dot.className = 'status-dot';
+            if (status === 'ready') dot.classList.add('ready');
+            else if (status === 'working') dot.classList.add('working');
+            else if (status === 'error') dot.classList.add('error');
+            textEl.textContent = text;
+        }
+
+        function updateStatus() {
+            const game = window.game;
+            if (game.in_checkmate()) {
+                setStatus('error', game.turn() === 'w' ? 'Checkmate — Black wins' : 'Checkmate — White wins');
+                return;
+            }
+            if (game.in_stalemate()) { setStatus('ready', 'Stalemate — draw'); return; }
+            if (game.in_draw()) { setStatus('ready', 'Draw'); return; }
+            const turn = game.turn() === 'w' ? 'White' : 'Black';
+            if (game.in_check()) setStatus('ready', turn + ' to move — check');
+            else setStatus('ready', turn + ' to move');
+        }
+
+        function setProgress(frac, text) {
+            const bar = document.getElementById('progress');
+            bar.style.display = 'block';
+            document.getElementById('progressFill').style.width = Math.round(frac * 100) + '%';
+            document.getElementById('progressText').textContent = text;
+        }
+
+        // ========================================================================
+        // BOARD
+        // ========================================================================
+
+        window.board2 = Chessboard('myBoard2', {
+            draggable: true,
+            dropOffBoard: 'snapback',
+            position: 'start',
+            pieceTheme: 'img/chesspieces/wikipedia/{piece}.png',
+            onDrop: handleBoardDrop,
+            onSnapEnd: () => window.board2.position(getCurrentFen())
+        });
+
+        window.mstSide = 'both';
+        window.mstSyncBtn = function() {
+            const labels = { w: 'White', b: 'Black', both: 'Both' };
+            document.getElementById('pressureSideBtn').textContent = labels[window.mstSide] || 'Both';
+        };
+        document.getElementById('pressureSideBtn').addEventListener('click', () => {
+            window.mstSide = window.mstSide === 'w' ? 'b' : window.mstSide === 'b' ? 'both' : 'w';
+            window.mstSyncBtn();
+            window.drawPressure();
+        });
+
+    // ── Square pressure: who attacks what, for the ⚠ side picker ──────
+    // "Attacks" is board control: pawns hit diagonally only, a defended own
+    // piece counts, sliders stop at the first piece. Pins are ignored and a
+    // battery behind another piece (x-ray) is not counted.
+    (function () {
+        var FILES = 'abcdefgh';
+        var KNIGHT = [[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+        var DIAG = [[1,1],[1,-1],[-1,1],[-1,-1]];
+        var LINE = [[1,0],[-1,0],[0,1],[0,-1]];
+        var COLORS = { '3': '#0a1f6b', '2': '#1f6fe5', '1': '#2ca25f', '0': '#7d8a99', '-1': '#ffd92f', '-2': '#fc8d2b', '-3': '#e31a1c' };
+        var on = false, lastKey = '', map = null, queued = false;
+
+        function sqName(f, r) {
+            return (f < 0 || f > 7 || r < 0 || r > 7) ? null : FILES[f] + (r + 1);
+        }
+
+        // pos is chessboard.js's { h2: 'wP', ... }
+        function attacksFrom(pos, from) {
+            var pc = pos[from], color = pc[0], type = pc[1];
+            var f = FILES.indexOf(from[0]), r = +from[1] - 1, out = [];
+            function step(d) { var s = sqName(f + d[0], r + d[1]); if (s) out.push(s); }
+            function slide(d) {
+                for (var i = 1; i < 8; i++) {
+                    var s = sqName(f + d[0] * i, r + d[1] * i);
+                    if (!s) return;
+                    out.push(s);
+                    if (pos[s]) return;
+                }
+            }
+            if (type === 'P') { var dr = color === 'w' ? 1 : -1; step([-1, dr]); step([1, dr]); }
+            else if (type === 'N') KNIGHT.forEach(step);
+            else if (type === 'K') DIAG.concat(LINE).forEach(step);
+            if (type === 'B' || type === 'Q') DIAG.forEach(slide);
+            if (type === 'R' || type === 'Q') LINE.forEach(slide);
+            return out;
+        }
+
+        function buildMap(pos) {
+            var m = { w: {}, b: {}, from: {}, pos: pos };
+            Object.keys(pos).forEach(function (from) {
+                m.from[from] = attacksFrom(pos, from);
+                m.from[from].forEach(function (to) {
+                    (m[pos[from][0]][to] = m[pos[from][0]][to] || []).push(from);
+                });
+            });
+            return m;
+        }
+
+        function sides() { return window.mstSide === 'both' ? ['w', 'b'] : [window.mstSide || 'w']; }
+
+        function el(css, cls) {
+            var d = document.createElement('div');
+            d.className = cls;
+            d.style.cssText = 'position:absolute;pointer-events:none;' + (cls === 'pr-ov' ? '' : 'z-index:2;') + css;
+            return d;
+        }
+
+        function clearMarks(cls) {
+            document.querySelectorAll('#myBoard2 .' + cls).forEach(function (n) { n.remove(); });
+        }
+
+        function squareEl(sq) { return document.querySelector('#myBoard2 .square-55d63[data-square="' + sq + '"]'); }
+
+        function draw(force) {
+            var board = document.getElementById('myBoard2');
+            if (!board || !window.board2 || !window.board2.position) return;
+            var pos = on ? window.board2.position() : {};
+            var key = on + '|' + window.mstSide + '|' + JSON.stringify(pos);
+            if (!force && key === lastKey && (!on || board.querySelector('.pr-ov') || !Object.keys(pos).length)) return;
+            lastKey = key;
+            clearMarks('pr-ov'); clearMarks('pr-hi'); hideMarks();
+            map = null;
+            if (!on) return;
+            map = buildMap(pos);
+            var shown = sides();
+            board.querySelectorAll('.square-55d63').forEach(function (cell) {
+                var sq = cell.getAttribute('data-square');
+                var nw = (map.w[sq] || []).length, nb = (map.b[sq] || []).length;
+                var n = { w: nw, b: nb };
+                if (!shown.some(function (c) { return n[c]; })) return;
+                // net number picks a solid fill; clamp to -3..3
+                var net = shown.length === 2 ? nw - nb : (shown[0] === 'w' ? nw : -nb);
+                net = Math.max(-3, Math.min(3, net));
+                var ov = el('inset:0;background:' + COLORS[net] + ';', 'pr-ov');
+                shown.forEach(function (c) {
+                    if (!n[c]) return;
+                    var badge = el((c === 'w' ? 'left:2px;' : 'right:2px;') + 'top:1px;color:' + (net === 3 ? '#fff' : '#000') + ';font:11px/14px sans-serif;', 'pr-n');
+                    badge.textContent = n[c];
+                    ov.appendChild(badge);
+                });
+                cell.appendChild(ov);
+            });
+        }
+
+        function hideMarks() {
+            clearMarks('pr-hi');
+        }
+
+        function showMarks(cell) {
+            hideMarks();
+            if (!map) return;
+            var sq = cell.getAttribute('data-square');
+            sides().forEach(function (c) {
+                (map[c][sq] || []).forEach(function (from) {
+                    mark(from, c === 'w'
+                        ? 'inset:0;box-shadow:inset 0 0 0 3px #fff, inset 0 0 0 4px #000;'
+                        : 'inset:0;box-shadow:inset 0 0 0 3px #000, inset 0 0 0 4px #fff;');
+                });
+            });
+            // The piece standing here: where it reaches (any side, h2 pawn → g3)
+            if (map.pos[sq]) {
+                (map.from[sq] || []).forEach(function (to) {
+                    mark(to, 'inset:auto;left:50%;bottom:3px;width:12px;height:12px;margin-left:-6px;border-radius:50%;background:#ff2bd6;border:2px solid #fff;box-sizing:border-box;');
+                });
+            }
+        }
+
+        function mark(sq, css) {
+            var cell = squareEl(sq);
+            if (cell) cell.appendChild(el(css, 'pr-hi'));
+        }
+
+        // chessboard.js has no "position changed" event, and many paths move
+        // the board, so watch its DOM instead (ignoring our own overlay nodes)
+        function watch() {
+            var board = document.getElementById('myBoard2');
+            if (!board) return;
+            var style = document.createElement('style');
+            style.textContent = '#myBoard2 .square-55d63 img.piece-417db { position: relative; z-index: 1; }'
+                // the yellow last-move fill would repaint the tint, so outline it instead
+                + ' body.pressure-on #board2ArrowSvg .move-highlight { fill: none; stroke: #ff2bd6; stroke-width: 3px; transform: scale(0.94); transform-box: fill-box; transform-origin: center; }'
+                + ' body.pressure-on #board2ArrowSvg .move-highlight.from { stroke-dasharray: 6 4; }';
+            document.head.appendChild(style);
+            new MutationObserver(function (muts) {
+                if (!on || queued) return;
+                var mine = function (n) { return n.classList && /(^| )pr-/.test(n.className); };
+                var foreign = muts.some(function (m) {
+                    return Array.prototype.some.call(m.addedNodes, function (n) { return !mine(n); }) ||
+                           Array.prototype.some.call(m.removedNodes, function (n) { return !mine(n); });
+                });
+                if (!foreign) return;
+                queued = true;
+                setTimeout(function () { queued = false; draw(); }, 30);
+            }).observe(board, { childList: true, subtree: true });
+            board.addEventListener('mouseover', function (e) {
+                var cell = on && e.target.closest('.square-55d63');
+                if (cell) showMarks(cell);
+            });
+            board.addEventListener('mouseleave', hideMarks);
+            board.addEventListener('mousedown', hideMarks);
+        }
+
+        window.togglePressure = function () {
+            on = !on;
+            document.body.classList.toggle('pressure-on', on);
+            var lg = document.getElementById('pressureLegend');
+            if (lg) lg.style.display = on ? 'flex' : 'none';
+            var b = document.getElementById('pressureBtn');
+            if (b) { b.style.color = on ? '#00d4ff' : '#aaa'; b.style.borderColor = on ? '#00d4ff' : '#666'; }
+            // turning Pressure on starts on Both; the ⚠ button still cycles from there
+            if (on) { window.mstSide = 'both'; if (window.mstSyncBtn) window.mstSyncBtn(); }
+            draw(true);
+        };
+        window.drawPressure = function () { draw(true); };
+        window.pressureDebug = { buildMap: buildMap };
+        watch();
+    })();
+
+        function resizeBoardLayout() {
+            if (!window.board2) return;
+            window.board2.resize();
+            const list = document.getElementById('moveList');
+            if (window.matchMedia('(max-width: 699px)').matches) {
+                list.style.height = '';
+            } else {
+                list.style.height = document.querySelector('.board-column').offsetHeight + 'px';
+            }
+        }
+
+        window.addEventListener('resize', resizeBoardLayout);
+        requestAnimationFrame(resizeBoardLayout);
+
+        function getActiveVariation() {
+            if (!activeVariation) return null;
+            const record = moveRecords[activeVariation.moveIndex];
+            const variation = record && record.variations && record.variations[activeVariation.variationIndex];
+            return variation || null;
+        }
+
+        function getCurrentFen() {
+            const variation = getActiveVariation();
+            return variation ? variation.positions[activeVariation.step] : positions[currentIndex];
+        }
+
+        function getCurrentMoveSan() {
+            const variation = getActiveVariation();
+            if (variation) {
+                return activeVariation.step > 0 ? variation.moves[activeVariation.step - 1] || '' : '';
+            }
+            const record = currentIndex > 0 ? moveRecords[currentIndex - 1] : null;
+            return record ? record.san : '';
+        }
+
+        // Compares what each side has on the board right now, so promoted pieces
+        // count. Icons are the surplus of each piece type; the score is the net.
+        function getMaterialBalance(fen) {
+            const board = String(fen || '').split(' ')[0];
+            const count = {};
+            for (const char of board) count[char] = (count[char] || 0) + 1;
+
+            const values = { p: 1, n: 3, b: 3, r: 5, q: 9 };
+            const symbols = { P: '♙', N: '♘', B: '♗', R: '♖', Q: '♕', p: '♟', n: '♞', b: '♝', r: '♜', q: '♛' };
+            let whiteExtra = '', blackExtra = '', score = 0;
+
+            for (const type of ['p', 'n', 'b', 'r', 'q']) {
+                const white = type.toUpperCase();
+                const diff = (count[white] || 0) - (count[type] || 0);
+                score += diff * values[type];
+                if (diff > 0) whiteExtra += symbols[white].repeat(diff);
+                if (diff < 0) blackExtra += symbols[type].repeat(-diff);
+            }
+            return { whiteExtra, blackExtra, score };
+        }
+
+        function updateMaterialDisplay(fen) {
+            const material = getMaterialBalance(fen);
+            const set = (id, text) => { document.getElementById(id).textContent = text; };
+            set('whiteExtra', material.whiteExtra);
+            set('blackExtra', material.blackExtra);
+            set('whiteAdvantage', material.score > 0 ? `+${material.score}` : '');
+            set('blackAdvantage', material.score < 0 ? `+${-material.score}` : '');
+        }
+
+        // Same URL shape as index.html's Lichess Links modal, built from the
+        // position on the board instead of window.currentMoveNode. Castling
+        // rights come from the real FEN; en passant is dropped because it stops
+        // making sense once you force the other side to move.
+        function mmLichessUrls(fen) {
+            const p = String(fen || '').split(' ');
+            if (p.length < 2) return null;
+            const castle = p[2] && p[2] !== '' ? p[2] : '-';
+            const mk = (c) => [p[0], c, castle, '-', '0', '1'].join('_');
+            const turn = p[1] === 'b' ? 'b' : 'w';
+            return {
+                turn: turn,
+                w: 'https://lichess.org/analysis/' + mk('w'),
+                b: 'https://lichess.org/analysis/' + mk('b'),
+                editor: 'https://lichess.org/editor/' + mk(turn) + '?color=' + (turn === 'w' ? 'white' : 'black'),
+                fen: [p[0], turn, castle, p[3] || '-', p[4] || '0', p[5] || '1'].join(' ')
+            };
+        }
+
+        window.mmLichessUrls = mmLichessUrls;
+
+        // One tap straight out to Lichess with the position on the board:
+        // the highlighted move's position (e6 highlighted -> the position AFTER
+        // e6) and the side that really is to move there. Same builder as the
+        // move list's right-click menu in index.html.
+        window.openLichessHere = function () {
+            const fen = getCurrentFen();
+            if (!fen) { alert('No board available.'); return; }
+            const u = typeof window.mmLichessUrls === 'function' ? window.mmLichessUrls(fen) : null;
+            const url = u ? (u.turn === 'b' ? u.b : u.w)
+                          : 'https://lichess.org/analysis/' + fen.replace(/ /g, '_');
+            window.open(url, '_blank', 'noopener');
+        };
+
+        function updateBoardSignals() {
+            let mark = '';
+            let severity = null;
+            let hasVariation = false;
+            const variation = getActiveVariation();
+            if (variation) {
+                if (activeVariation.step > 0) {
+                    mark = (variation.marks && variation.marks[activeVariation.step - 1]) || '';
+                }
+                window.applyBoardGlow('0 0 10px 3px rgba(170, 170, 170, 0.7)');
+            } else {
+                const record = currentIndex > 0 ? moveRecords[currentIndex - 1] : null;
+                if (record) {
+                    mark = record.mark || '';
+                    severity = record.severity;
+                    hasVariation = !!(record.variations && record.variations.length > 0);
+                }
+                window.applyBoardGlow(hasVariation ? '0 0 10px 3px rgba(255, 215, 0, 0.7)' : 'none');
+            }
+
+            let color = mark === '??' ? '#ff4444'
+                : mark === '?' ? '#ff69b4'
+                : mark === '?!' ? '#ffd700'
+                : null;
+            if (!mark && severity === 'BLUNDER') color = '#ff4444';
+            else if (!mark && severity === 'MISTAKE') color = '#ff69b4';
+            window.applyBoardBorder(color);
+        }
+
+        function showCurrentPosition(playSound = false) {
+            window.game = new Chess(getCurrentFen());
+            window.board2.position(getCurrentFen());
+            renderMoveList();
+            updateCommentSlot();
+            updateMaterialDisplay(getCurrentFen());
+            updateBoardSignals();
+            keepCurrentMoveVisible();
+            updateStatus();
+            updateNavButtons();
+            if (playSound && !isAnalyzing) {
+                const san = getCurrentMoveSan();
+                if (san) playMoveSound(san);
+            }
+        }
+
+        function handleBoardDrop(source, target) {
+            if (!target || isAnalyzing || activeVariation) return 'snapback';
+            const temp = new Chess(getCurrentFen());
+            const move = temp.move({ from: source, to: target, promotion: 'q' });
+            if (!move) return 'snapback';
+
+            // Replaying the recorded next move keeps the rest of the game and its evals.
+            if (positions[currentIndex + 1] === temp.fen()) {
+                setCurrentIndex(currentIndex + 1);
+                return;
+            }
+
+            const isWhite = (currentIndex % 2 === 0) === (window.startTurn === 'w');
+            const moveNum = window.startMoveNum + Math.floor((currentIndex + (window.startTurn === 'b' ? 1 : 0)) / 2);
+            const label = isWhite ? `${moveNum}.` : `${moveNum}...`;
+
+            positions = positions.slice(0, currentIndex + 1);
+            positions.push(temp.fen());
+            moveRecords = moveRecords.slice(0, currentIndex);
+            moveRecords.push({ san: move.san, mark: '', comment: '', label, evalWhite: null, swing: null, severity: null, bestMove: null, variations: [] });
+            currentIndex++;
+            activeVariation = null;
+            showCurrentPosition(true);
+        }
+
+        function setCurrentIndex(idx, playSound = true) {
+            currentIndex = Math.max(0, Math.min(idx, positions.length - 1));
+            activeVariation = null;
+            showCurrentPosition(playSound);
+        }
+
+        function setCurrentVariation(moveIndex, variationIndex, step, playSound = true) {
+            const record = moveRecords[moveIndex];
+            const variation = record && record.variations && record.variations[variationIndex];
+            if (!variation || isAnalyzing) return;
+            activeVariation = {
+                moveIndex,
+                variationIndex,
+                step: Math.max(0, Math.min(step, variation.positions.length - 1))
+            };
+            currentIndex = moveIndex;
+            showCurrentPosition(playSound);
+        }
+
+        function goToPreviousPosition() {
+            if (isAnalyzing) return;
+            if (activeVariation) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                // Match index.html: stay within the variation and stop at its
+                // first move. ArrowUp is the explicit way back to the main line.
+                if (step > 1) setCurrentVariation(moveIndex, variationIndex, step - 1);
+            } else {
+                setCurrentIndex(currentIndex - 1);
+            }
+        }
+
+        function goToNextPosition() {
+            if (isAnalyzing) return;
+            const variation = getActiveVariation();
+            if (variation) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                if (step < variation.positions.length - 1) {
+                    setCurrentVariation(moveIndex, variationIndex, step + 1);
+                }
+            } else {
+                setCurrentIndex(currentIndex + 1);
+            }
+        }
+
+        function goToNextVariation() {
+            if (isAnalyzing || moveRecords.length === 0) return;
+            const start = activeVariation ? activeVariation.moveIndex + 1 : currentIndex;
+            for (let offset = 0; offset < moveRecords.length; offset++) {
+                const moveIndex = (start + offset) % moveRecords.length;
+                const record = moveRecords[moveIndex];
+                if (record.variations && record.variations.length > 0) {
+                    setCurrentIndex(moveIndex + 1);
+                    return;
+                }
+            }
+        }
+
+        // Match index.html: ArrowDown enters the current move's first variation,
+        // then cycles to the next sibling when already inside a variation.
+        function enterVariationDown() {
+            if (isAnalyzing) return;
+            if (activeVariation) {
+                const { moveIndex, variationIndex } = activeVariation;
+                const record = moveRecords[moveIndex];
+                if (record && variationIndex + 1 < record.variations.length) {
+                    setCurrentVariation(moveIndex, variationIndex + 1, 1);
+                }
+                return;
+            }
+
+            const moveIndex = currentIndex - 1;
+            const record = moveRecords[moveIndex];
+            if (record && record.variations && record.variations.length > 0) {
+                setCurrentVariation(moveIndex, 0, 1);
+            }
+        }
+
+        // Match index.html: ArrowUp exits from anywhere in a variation to the
+        // main-line move it branched from.
+        function exitVariationUp() {
+            if (isAnalyzing || !activeVariation) return;
+            setCurrentIndex(activeVariation.moveIndex + 1);
+        }
+
+        function keepCurrentMoveVisible() {
+            const list = document.getElementById('moveList');
+            const selected = list.querySelector('.move-item.current, .variation-line.current');
+            if (!selected) return;
+            const current = selected.closest('.move-item') || selected;
+
+            const listRect = list.getBoundingClientRect();
+            const currentRect = current.getBoundingClientRect();
+            const visibleTop = listRect.top + list.clientTop;
+            const visibleBottom = visibleTop + list.clientHeight;
+            if (currentRect.top < visibleTop) {
+                list.scrollTop += currentRect.top - visibleTop;
+            } else if (currentRect.bottom > visibleBottom) {
+                list.scrollTop += currentRect.bottom - visibleBottom;
+            }
+        }
+
+        function updateGetEvalButton() {
+            document.getElementById('getEvalBtn').disabled = !isReady || isAnalyzing || moveRecords.length === 0;
+        }
+
+        function updateNavButtons() {
+            const variation = getActiveVariation();
+            document.getElementById('prevBtn').disabled = isAnalyzing || (!variation && currentIndex <= 0);
+            document.getElementById('nextBtn').disabled = isAnalyzing || (variation
+                ? activeVariation.step >= variation.positions.length - 1
+                : currentIndex >= positions.length - 1);
+            document.getElementById('nextVarBtn').disabled = isAnalyzing ||
+                !moveRecords.some(record => record.variations && record.variations.length > 0);
+            updateGetEvalButton();
+        }
+
+        document.getElementById('flipBtn').addEventListener('click', () => window.board2.flip());
+        document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0, false));
+        document.getElementById('prevBtn').addEventListener('click', goToPreviousPosition);
+        document.getElementById('nextBtn').addEventListener('click', goToNextPosition);
+        document.getElementById('nextVarBtn').addEventListener('click', goToNextVariation);
+
+        document.addEventListener('keydown', (e) => {
+            if (isAnalyzing) return;
+            const t = e.target;
+            if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+            if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                e.preventDefault();
+                goToNextVariation();
+            } else if (e.key === 'ArrowLeft') { e.preventDefault(); goToPreviousPosition(); }
+            else if (e.key === 'ArrowRight') {
+                e.preventDefault();
+                document.getElementById('moveList').focus({ preventScroll: true });
+                goToNextPosition();
+            } else if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                document.getElementById('moveList').focus({ preventScroll: true });
+                enterVariationDown();
+            } else if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                document.getElementById('moveList').focus({ preventScroll: true });
+                exitVariationUp();
+            }
+        });
+
+        // ========================================================================
+        // MOVE LIST
+        // ========================================================================
+
+        function formatEval(cp) {
+            if (cp === null || cp === undefined) return '—';
+            if (Math.abs(cp) >= 9000) {
+                if (Math.abs(cp) === 10000) return 'Mate';
+                const mates = 10000 - Math.abs(cp);
+                return (cp > 0 ? '+M' : '-M') + mates;
+            }
+            return (cp >= 0 ? '+' : '') + (cp / 100).toFixed(2);
+        }
+
+        function getVariationMoveLabel(variation, moveIndex) {
+            const fenParts = variation.positions[0].split(' ');
+            const startTurn = fenParts[1];
+            const startMoveNum = parseInt(fenParts[5], 10) || 1;
+            const isWhite = (moveIndex % 2 === 0) === (startTurn === 'w');
+            const moveNum = startMoveNum + Math.floor((moveIndex + (startTurn === 'b' ? 1 : 0)) / 2);
+            return `${moveNum}${isWhite ? '.' : '...'}`;
+        }
+
+        function formatVariationLabel(variation) {
+            const startTurn = variation.positions[0].split(' ')[1];
+            let text = '';
+            variation.moves.forEach((san, i) => {
+                const isWhite = (i % 2 === 0) === (startTurn === 'w');
+                if (isWhite || i === 0) text += getVariationMoveLabel(variation, i) + ' ';
+                text += san + ((variation.marks && variation.marks[i]) || '');
+                if (variation.comments && variation.comments[i]) text += ' 💬';
+                text += ' ';
+            });
+            return text.trim();
+        }
+
+        function formatMoveMark(mark) {
+            if (!mark) return '';
+            const cls = mark === '??' ? ' blunder-mark' : mark === '?' ? ' mistake-mark' : mark === '?!' ? ' dubious-mark' : '';
+            return `<span class="move-mark${cls}">${mark}</span>`;
+        }
+
+        function updateCommentSlot() {
+            const slot = document.getElementById('commentSlot');
+            let label = '';
+            let san = '';
+            let mark = '';
+            let comment = '';
+            let evaluation = null;
+            const variation = getActiveVariation();
+            if (variation && activeVariation.step > 0) {
+                const moveIndex = activeVariation.step - 1;
+                label = getVariationMoveLabel(variation, moveIndex);
+                san = variation.moves[moveIndex] || '';
+                mark = (variation.marks && variation.marks[moveIndex]) || '';
+                comment = (variation.comments && variation.comments[moveIndex]) || '';
+            } else if (!variation) {
+                if (currentIndex === 0) {
+                    label = 'Start';
+                    evaluation = startEvalWhite;
+                } else {
+                    const record = moveRecords[currentIndex - 1];
+                    if (record) {
+                        label = record.label;
+                        san = record.san;
+                        mark = record.mark || '';
+                        comment = record.comment || '';
+                        evaluation = record.evalWhite;
+                    }
+                }
+            }
+            const hasEval = evaluation !== null && evaluation !== undefined;
+            const header = (comment || hasEval) && label
+                ? `💬 ${label}${san ? ' ' + san + mark : ''}${hasEval ? ' · ' + formatEval(evaluation) : ''}`
+                : '';
+            slot.textContent = header + (comment ? `\n${comment}` : '');
+            slot.scrollTop = 0;
+        }
+
+        function renderMoveList() {
+            const list = document.getElementById('moveList');
+            if (moveRecords.length === 0) {
+                list.innerHTML = '<p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p>';
+                return;
+            }
+            let html = '';
+            moveRecords.forEach((m, i) => {
+                const cls = m.severity === 'BLUNDER' ? 'blunder' : m.severity === 'MISTAKE' ? 'mistake' : '';
+                const current = (!activeVariation && i === currentIndex - 1) ? ' current' : '';
+                const variations = (m.variations || []).map((variation, variationIndex) => {
+                    const isCurrent = activeVariation && activeVariation.moveIndex === i &&
+                        activeVariation.variationIndex === variationIndex;
+                    const source = variation.source === 'pgn' ? 'PGN variation' : 'Stockfish best line';
+                    return `<button type="button" class="variation-line${isCurrent ? ' current' : ''}" ` +
+                        `data-move="${i}" data-variation="${variationIndex}" title="${source}">↳ ${formatVariationLabel(variation)}</button>`;
+                }).join('');
+                html += `<div class="move-item ${cls}${current}" data-index="${i}">` +
+                    `<span class="move-label">${m.label}</span>` +
+                    `<span class="move-san">${m.san}${formatMoveMark(m.mark)}</span>` +
+                    (m.comment ? '<span class="move-comment" title="Has comment">💬</span>' : '') +
+                    `<span class="move-eval">${formatEval(m.evalWhite)}</span>` +
+                    (m.severity ? `<span class="move-flag">${m.severity === 'BLUNDER' ? 'Blunder' : 'Mistake'}</span>` : '') +
+                    (m.severity && m.bestMove ? `<span class="move-best">Best: ${m.bestMove}</span>` : '') +
+                    (variations ? `<div class="move-variations">${variations}</div>` : '') +
+                    `</div>`;
+            });
+            list.innerHTML = html;
+            list.querySelectorAll('.move-item').forEach(el => {
+                el.addEventListener('click', () => {
+                    if (!isAnalyzing) setCurrentIndex(parseInt(el.dataset.index, 10) + 1);
+                });
+            });
+            list.querySelectorAll('.variation-line').forEach(el => {
+                el.addEventListener('click', (event) => {
+                    event.stopPropagation();
+                    setCurrentVariation(parseInt(el.dataset.move, 10), parseInt(el.dataset.variation, 10), 1);
+                });
+            });
+        }
+
+        // ========================================================================
+        // STOCKFISH
+        // ========================================================================
+
+        function initStockfish() {
+            try {
+                stockfish = new Worker('src/stockfish-17.1-lite-single-03e3232.js');
+                stockfish.onmessage = (e) => {
+                    const line = e.data;
+                    if (line === 'uciok') {
+                        stockfish.postMessage('setoption name Use NNUE value true');
+                        stockfish.postMessage('isready');
+                    } else if (line === 'readyok') {
+                        isReady = true;
+                        document.getElementById('analyzeBtn').disabled = isAnalyzing;
+                        updateGetEvalButton();
+                        updateStatus();
+                    }
+                };
+                stockfish.onerror = (e) => {
+                    console.error('Stockfish error:', e);
+                    isReady = false;
+                    updateGetEvalButton();
+                    stockfish.terminate();
+                    stockfish = null;
+                    setTimeout(initStockfish, 500);
+                };
+                stockfish.postMessage('uci');
+            } catch (e) {
+                setStatus('error', 'Failed to load engine');
+            }
+        }
+
+        // Analyze one position on a specific pool worker.
+        // Captures the PV (UCI moves) at the deepest depth.
+        // Never rejects — on timeout it resolves with whatever depth was reached.
+        function analyzePositionOn(worker, fen, targetDepth) {
+            return new Promise((resolve) => {
+                let finalEval = 0, currentDepth = 0, pvUci = [], resolved = false;
+
+                const finish = () => {
+                    if (resolved) return;
+                    resolved = true;
+                    clearTimeout(timeoutId);
+                    worker.removeEventListener('message', handler);
+                    resolve({ evaluation: finalEval, depth: currentDepth, pvUci });
+                };
+
+                const handler = (e) => {
+                    const line = e.data;
+                    if (line.startsWith('info') && line.includes('score')) {
+                        const depthMatch = line.match(/\bdepth (\d+)/);
+                        const scoreMatch = line.match(/score (cp|mate) (-?\d+)/);
+                        const pvMatch = line.match(/\spv\s+(.+)/);
+                        if (depthMatch && scoreMatch) {
+                            const depth = parseInt(depthMatch[1]);
+                            const scoreValue = parseInt(scoreMatch[2]);
+                            if (depth >= currentDepth) {
+                                currentDepth = depth;
+                                finalEval = scoreMatch[1] === 'mate'
+                                    ? (scoreValue > 0 ? 10000 - scoreValue : -10000 - scoreValue)
+                                    : scoreValue;
+                                if (pvMatch) pvUci = pvMatch[1].split(' ');
+                            }
+                        }
+                    }
+                    if (line.startsWith('bestmove')) finish();
+                };
+
+                worker.addEventListener('message', handler);
+                worker.postMessage('position fen ' + fen);
+                worker.postMessage('go depth ' + targetDepth);
+
+                const timeoutId = setTimeout(() => {
+                    if (resolved) return;
+                    worker.postMessage('stop');
+                    setTimeout(finish, 300);
+                }, 8000);
+            });
+        }
+
+        function uciToSan(fen, uci) {
+            try {
+                const c = new Chess(fen);
+                const move = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] });
+                return move ? move.san : null;
+            } catch (e) {
+                return null;
+            }
+        }
+
+        // Match index.html's analyzePositionForVariation: retain five halfmoves.
+        function variationFromUci(fen, pvUci) {
+            const chess = new Chess(fen);
+            const variation = { moves: [], marks: [], comments: [], positions: [chess.fen()], source: 'engine' };
+            for (const uci of (pvUci || []).slice(0, VARIATION_LENGTH)) {
+                const move = chess.move({
+                    from: uci.slice(0, 2),
+                    to: uci.slice(2, 4),
+                    promotion: uci[4]
+                });
+                if (!move) break;
+                variation.moves.push(move.san);
+                variation.marks.push('');
+                variation.comments.push('');
+                variation.positions.push(chess.fen());
+            }
+            return variation.moves.length > 0 ? variation : null;
+        }
+
+        // ========================================================================
+        // PGN SANITIZE
+        // ========================================================================
+
+        /**
+         * Strip embedded annotations from a PGN so chess.js load_pgn can parse it:
+         * { … } comments, ( … ) variations (nested), $n NAG codes, and
+         * ?! / ? / ?? glyphs. Also truncates at the first result token so a
+         * doubled/multi-game paste only analyzes the first game.
+         */
+        function sanitizePgnForEngine(pgn) {
+            // Split headers from movetext at the first blank line
+            let headers = '', body = pgn;
+            const parts = pgn.split(/\r?\n\s*\r?\n/);
+            if (parts.length > 1 && parts[0].trim().startsWith('[')) {
+                headers = parts[0];
+                body = parts.slice(1).join('\n\n');
+            }
+            body = body.replace(/\{[^}]*\}|;[^\r\n]*/g, ' ');   // { } and ; comments
+            body = body.replace(/\$\d+/g, ' ');               // NAG codes
+            while (/\([^()]*\)/.test(body)) {                 // variations, innermost first
+                body = body.replace(/\([^()]*\)/g, ' ');
+            }
+            body = body.replace(/[!?]/g, '');                 // glyphs (never valid SAN chars)
+            // Truncate everything after the first game-result token
+            const resultMatch = body.match(/\s(1-0|0-1|1\/2-1\/2|\*)(?=\s|$)/);
+            if (resultMatch) body = body.slice(0, resultMatch.index + resultMatch[0].length);
+            body = body.replace(/\s+/g, ' ').trim();
+            return (headers ? headers.trim() + '\n\n' : '') + body;
+        }
+
+        // Fallback cleanPgn (used when AnalysisChess module is unavailable)
+        function cleanPgn(pgn) {
+            let cleaned = pgn.replace(/\{[^}]*\}|;[^\r\n]*/g, '');
+            cleaned = cleaned.replace(/\$\d+/g, '');
+            cleaned = cleaned.replace(/\([^)]*\)/g, '');
+            cleaned = cleaned.replace(/\[%[^\]]*\]/g, '');
+            cleaned = cleaned.replace(/\s+/g, ' ').trim();
+            return cleaned;
+        }
+
+        // ========================================================================
+        // PGN LOADING (NO ENGINE)
+        // ========================================================================
+
+        function cleanPgnComment(comment) {
+            return String(comment || '').replace(/\[%[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
+        }
+
+        // Read the original comment before cleanPgnComment removes its engine tags.
+        function parsePgnEvalTag(comment) {
+            const match = String(comment || '').match(/\[%eval\s+([^\]]+)\]/);
+            if (!match) return null;
+            const raw = match[1].trim();
+            let cp;
+            if (raw.startsWith('#')) {
+                const n = parseInt(raw.slice(1), 10);
+                cp = n >= 0 ? 10000 - n : -(10000 - Math.abs(n));
+            } else {
+                cp = Math.round(parseFloat(raw) * 100);
+            }
+            return Number.isFinite(cp) ? cp : null;
+        }
+
+        // Parse the main line and its direct recursive annotation variations (RAVs).
+        // Each variation is attached to the main-line move it can replace.
+        function parsePgnMovetext(pgn) {
+            let body = pgn;
+            const parts = pgn.split(/\r?\n\s*\r?\n/);
+            if (parts.length > 1 && parts[0].trim().startsWith('[')) {
+                body = parts.slice(1).join('\n\n');
+            }
+
+            // Tokenize comments before anything else can interpret their contents.
+            // Braces and semicolons need no surrounding whitespace in valid PGN.
+            const tokens = [];
+            let offset = 0;
+            while (offset < body.length) {
+                const char = body[offset];
+                if (/\s/.test(char)) {
+                    offset++;
+                } else if (char === '{') {
+                    const end = body.indexOf('}', offset + 1);
+                    const close = end === -1 ? body.length : end;
+                    tokens.push({ comment: body.slice(offset + 1, close) });
+                    offset = end === -1 ? body.length : end + 1;
+                } else if (char === ';') {
+                    const end = body.slice(offset).search(/[\r\n]/);
+                    offset = end === -1 ? body.length : offset + end;
+                } else if (char === '(' || char === ')') {
+                    tokens.push(char);
+                    offset++;
+                } else if (char === '[') {
+                    const end = body.indexOf(']', offset + 1);
+                    offset = end === -1 ? body.length : end + 1;
+                } else {
+                    const match = body.slice(offset).match(/^[^\s(){};\[]+/);
+                    tokens.push(match[0]);
+                    offset += match[0].length;
+                }
+            }
+
+            let cursor = 0;
+            function parseSequence(isVariation) {
+                const sequence = { moves: [], marks: [], comments: [], evals: [], variations: [] };
+                while (cursor < tokens.length) {
+                    const token = tokens[cursor++];
+                    if (token === ')') {
+                        if (isVariation) return sequence;
+                        continue;
+                    }
+                    if (token === '(') {
+                        const variation = parseSequence(true);
+                        if (sequence.moves.length > 0 && variation.moves.length > 0) {
+                            sequence.variations[sequence.variations.length - 1].push(variation);
+                        }
+                        continue;
+                    }
+                    if (typeof token === 'object') {
+                        if (sequence.moves.length > 0) {
+                            const moveIndex = sequence.moves.length - 1;
+                            const evaluation = parsePgnEvalTag(token.comment);
+                            if (evaluation !== null) sequence.evals[moveIndex] = evaluation;
+                            const comment = cleanPgnComment(token.comment);
+                            if (comment) {
+                                sequence.comments[moveIndex] = sequence.comments[moveIndex]
+                                    ? sequence.comments[moveIndex] + ' ' + comment
+                                    : comment;
+                            }
+                        }
+                        continue;
+                    }
+                    if (/^(1-0|0-1|1\/2-1\/2|\*)$/.test(token)) {
+                        if (!isVariation) {
+                            cursor = tokens.length;
+                            return sequence;
+                        }
+                        continue;
+                    }
+
+                    const withoutNags = token.replace(/\$\d+/g, '');
+                    if (/^(?:!!|\?\?|!\?|\?!|!|\?)$/.test(withoutNags)) {
+                        if (sequence.moves.length > 0) {
+                            sequence.marks[sequence.moves.length - 1] = withoutNags;
+                        }
+                        continue;
+                    }
+                    const markMatch = withoutNags.match(/(?:!!|\?\?|!\?|\?!|!|\?)$/);
+                    const mark = markMatch ? markMatch[0] : '';
+                    const withoutMark = mark ? withoutNags.slice(0, -mark.length) : withoutNags;
+                    const san = withoutMark.replace(/^\d+\.(?:\.\.)?/, '');
+                    if (!san || san === '...') continue;
+                    sequence.moves.push(san);
+                    sequence.marks.push(mark);
+                    sequence.comments.push('');
+                    sequence.evals.push(null);
+                    sequence.variations.push([]);
+                }
+                return sequence;
+            }
+
+            return parseSequence(false);
+        }
+
+        function variationFromSan(fen, sanMoves, marks, comments) {
+            const chess = new Chess(fen);
+            const variation = { moves: [], marks: [], comments: [], positions: [chess.fen()], source: 'pgn' };
+            for (let i = 0; i < sanMoves.length; i++) {
+                const san = sanMoves[i].replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+                const move = chess.move(san);
+                if (!move) return null;  // Ignore a bad PGN branch, not the whole game.
+                variation.moves.push(move.san);
+                variation.marks.push((marks && marks[i]) || '');
+                variation.comments.push((comments && comments[i]) || '');
+                variation.positions.push(chess.fen());
+            }
+            return variation.moves.length > 0 ? variation : null;
+        }
+
+        function parsePgnMainLine(pgn) {
+            const fenHdr = pgn.match(/\[FEN\s+"([^"]+)"\]/);
+            const startFen = fenHdr ? fenHdr[1] : null;
+            const structure = parsePgnMovetext(pgn);
+
+            const chess = new Chess();
+            if (startFen && !chess.load(startFen)) {
+                throw new Error('Invalid PGN: bad [FEN] start position');
+            }
+
+            const startPositions = [chess.fen()];
+            const moves = [];
+            for (let i = 0; i < structure.moves.length; i++) {
+                const token = structure.moves[i];
+                const san = token.replace(/^0-0-0/, 'O-O-O').replace(/^0-0/, 'O-O');
+                const move = chess.move(san);
+                if (!move) throw new Error('Invalid PGN: failed at "' + token + '" (move ' + (i + 1) + ')');
+                moves.push(move.san);
+                startPositions.push(chess.fen());
+            }
+            if (moves.length === 0) throw new Error('Invalid PGN: no moves found');
+
+            const variations = structure.variations.map((lines, i) =>
+                lines.map(line => variationFromSan(startPositions[i], line.moves, line.marks, line.comments)).filter(Boolean)
+            );
+
+            return {
+                startFen,
+                startPositions,
+                moves,
+                marks: structure.marks,
+                comments: structure.comments,
+                evals: structure.evals,
+                variations,
+                startTurn: startFen ? startFen.split(' ')[1] : 'w',
+                startMoveNum: startFen ? (parseInt(startFen.split(' ')[5], 10) || 1) : 1
+            };
+        }
+
+        function applyPgnStringToBoard(pgnString) {
+            const parsed = parsePgnMainLine(pgnString);
+            window.startTurn = parsed.startTurn;
+            window.startMoveNum = parsed.startMoveNum;
+            positions = parsed.startPositions;
+            startEvalWhite = null;
+            moveRecords = parsed.moves.map((san, i) => {
+                const isWhite = (i % 2 === 0) === (parsed.startTurn === 'w');
+                const moveNum = parsed.startMoveNum + Math.floor((i + (parsed.startTurn === 'b' ? 1 : 0)) / 2);
+                return {
+                    san,
+                    mark: parsed.marks[i] || '',
+                    comment: parsed.comments[i] || '',
+                    label: isWhite ? `${moveNum}.` : `${moveNum}...`,
+                    evalWhite: parsed.evals[i] ?? null,
+                    swing: null,
+                    severity: null,
+                    bestMove: null,
+                    variations: parsed.variations[i] || []
+                };
+            });
+            // AI comments reuse the engine lines stored by Analyze Game / Get Eval.
+            window.boardPvMap = {};
+            window.boardAiEvalCache = {};
+            document.getElementById('progress').style.display = 'none';
+            setCurrentIndex(0, false);
+        }
+
+        function loadPgnToBoard() {
+            if (isAnalyzing) return;
+            const pgn = document.getElementById('pgnInput').value.trim();
+            if (!pgn) {
+                setStatus('error', 'Please enter a PGN');
+                return;
+            }
+            try {
+                applyPgnStringToBoard(pgn);
+                setStatus('ready', `Loaded ${moveRecords.length} move${moveRecords.length === 1 ? '' : 's'} — no engine analysis`);
+            } catch (error) {
+                setStatus('error', error.message || 'Could not load that PGN.');
+            }
+        }
+
+        document.getElementById('loadBtn').addEventListener('click', loadPgnToBoard);
+
+        // ========================================================================
+        // AI COMMENTS ON VARIATION MOVES
+        // ========================================================================
+        // Same prompt and request format as index.html's aiCommentKeyMoves, but
+        // board.html keeps the game in moveRecords/positions instead of moveTree:
+        // moveRecords[i] = { san, mark, comment, label, evalWhite, variations }
+        // positions[i]   = FEN before move i, positions[i + 1] = FEN after it
+        // variations[i]  = alternatives to move i, starting from positions[i]
+
+        function lnDedupeComment(c) {
+            const t = String(c == null ? '' : c).trim();
+            const m = t.match(/^(.{12,}?)(?:\s+\1)+$/s);
+            return m ? m[1] : t;
+        }
+
+        // Engine tags are noise in a training position; keep only the human / AI text
+        function lnCleanComment(c) {
+            return lnDedupeComment(String(c || '').replace(/\[%\s*(?:eval|clk)[^\]]*\]/g, '').replace(/\s+/g, ' ').trim());
+        }
+
+        function showToast(message, durationMs) {
+            let container = document.getElementById('appToastContainer');
+            if (!container) {
+                container = document.createElement('div');
+                container.id = 'appToastContainer';
+                container.style.cssText = 'position:fixed; bottom:24px; left:50%; transform:translateX(-50%); z-index:10000; display:flex; flex-direction:column; align-items:center; gap:8px; pointer-events:none;';
+                document.body.appendChild(container);
+            }
+            const toast = document.createElement('div');
+            toast.textContent = message;
+            toast.style.cssText = 'background:#0f3460; color:#a8d8ea; border:1px solid #1a3a6e; padding:10px 18px; border-radius:8px; font-size:14px; font-weight:bold; box-shadow:0 4px 16px rgba(0,0,0,0.5); opacity:0; transform:translateY(8px); transition:opacity 0.2s ease, transform 0.2s ease; max-width:80vw; text-align:center;';
+            container.appendChild(toast);
+            requestAnimationFrame(() => { toast.style.opacity = '1'; toast.style.transform = 'translateY(0)'; });
+            const ttl = durationMs || 3000;
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(8px)';
+                setTimeout(() => toast.remove(), 250);
+            }, ttl);
+        }
+
+        // Served by `npm start` (localhost, a .local name like mac-studio.local, or a
+        // LAN IP): server.js answers /api/chat with Ollama and ignores the key.
+        function aiIsLocalServer() {
+            const h = location.hostname;
+            return h === 'localhost' || h === '127.0.0.1' || /\.local$/.test(h) ||
+                   /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(h);
+        }
+
+        // ---- board helpers (chess.js 0.10 here: no attackers()/isAttacked()) ----
+        // Same code as index.html's What went wrong, so aiMoveFacts can add the
+        // hanging-piece / under-defended / fork tags it reads off the refutation.
+        function fenWithTurn(fen, color) {
+            const f = String(fen).split(' ');
+            if (f.length < 4) return null;
+            f[1] = color; f[3] = '-'; f[4] = '0';
+            return f.join(' ');
+        }
+
+        function attackersOf(fen, square, color) {
+            const f = fenWithTurn(fen, color);
+            if (!f) return [];
+            let probe;
+            try { probe = new Chess(f); } catch (e) { return []; }
+            if (!probe.fen()) return [];
+            probe.remove(square);
+            probe.put({ type: 'q', color: color === 'w' ? 'b' : 'w' }, square);
+            let moves = [];
+            try { moves = probe.moves({ verbose: true }); } catch (e) { return []; }
+            return moves.filter(m => m.to === square && m.flags.indexOf('c') !== -1)
+                        .map(m => ({ from: m.from, piece: m.piece }));
+        }
+
+        function kingSquare(fen, color) {
+            const f = fenWithTurn(fen, color);
+            if (!f) return null;
+            let b, k = null;
+            try { b = new Chess(f); } catch (e) { return null; }
+            b.board().forEach((row, r) => row.forEach((p, c) => {
+                if (p && p.type === 'k' && p.color === color) k = 'abcdefgh'[c] + (8 - r);
+            }));
+            return k;
+        }
+
+        function targetsOf(fen, from, victimColor) {
+            const mover = victimColor === 'w' ? 'b' : 'w';
+            const f = fenWithTurn(fen, mover);
+            if (!f) return [];
+            let probe;
+            try { probe = new Chess(f); } catch (e) { return []; }
+            if (!probe.fen()) return [];
+            const bySquare = new Map();
+            probe.moves({ verbose: true })
+                 .filter(m => m.from === from && m.flags.indexOf('c') !== -1)
+                 .forEach(m => bySquare.set(m.to, { square: m.to, piece: m.captured }));
+            const kSq = kingSquare(fen, victimColor);
+            if (kSq && attackersOf(fen, kSq, mover).some(a => a.from === from)) {
+                bySquare.set(kSq, { square: kSq, piece: 'k' });
+            }
+            return Array.from(bySquare.values());
+        }
+
+        function tagMistake(fenAfter, refSan, myColor) {
+            const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+            const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+            const tags = [];
+            if (!refSan || !refSan.length) return tags;
+            const opp = myColor === 'w' ? 'b' : 'w';
+            let board;
+            try { board = new Chess(fenAfter); } catch (e) { return tags; }
+            if (!board.fen()) return tags;
+            let mv = null;
+            try { mv = board.move(String(refSan[0]).replace(/[?!]+$/, '')); } catch (e) { return tags; }
+            if (!mv) return tags;
+            const fenAfterRef = board.fen();
+
+            if (mv.captured && (mv.flags.indexOf('c') !== -1 || mv.flags.indexOf('e') !== -1)) {
+                const defenders = attackersOf(fenAfter, mv.to, myColor);
+                const attackers = attackersOf(fenAfter, mv.to, opp);
+                if (attackers.length && !defenders.length) {
+                    tags.push({
+                        tag: 'hanging piece',
+                        text: 'Your ' + NAME[mv.captured] + ' on ' + mv.to + ' was attacked by the '
+                            + NAME[mv.piece] + ' on ' + mv.from + ' and had no defender — ' + mv.san + ' just takes it.'
+                    });
+                } else if (attackers.length && VAL[mv.captured] - VAL[mv.piece] >= 2) {
+                    tags.push({
+                        tag: 'under-defended',
+                        text: 'Your ' + NAME[mv.captured] + ' on ' + mv.to + ' was defended '
+                            + defenders.length + '× but traded down: ' + mv.san + ' gives up a '
+                            + NAME[mv.captured] + ' for a ' + NAME[mv.piece] + '.'
+                    });
+                }
+            }
+
+            const hits = targetsOf(fenAfterRef, mv.to, myColor).filter(t => t.piece && VAL[t.piece] >= 3);
+            if (hits.length >= 2) {
+                const list = hits.map(h => 'your ' + NAME[h.piece] + ' on ' + h.square).join(' and ');
+                tags.push({
+                    tag: 'fork',
+                    text: 'After ' + mv.san + ' the ' + NAME[mv.piece] + ' on ' + mv.to + ' hits ' + list + ' at once.'
+                });
+            }
+            return tags;
+        }
+
+        function uciLineToSan(fen, uci, max) {
+            const out = [];
+            let b;
+            try { b = new Chess(fen); } catch (e) { return out; }
+            for (const u of (uci || []).slice(0, max || 6)) {
+                if (!u || u.length < 4) break;
+                let mv = null;
+                try {
+                    mv = b.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.length > 4 ? u[4] : undefined });
+                } catch (e) { break; }
+                if (!mv) break;
+                out.push(mv.san);
+            }
+            return out;
+        }
+
+        // White-POV centipawns by FEN, the same convention as index.html's
+        // positionEvalMap: main-line evals already on the records plus any
+        // positions the AI-comment prepass has evaluated.
+        function aiEvalMap() {
+            const evm = Object.assign({}, window.boardAiEvalCache || {});
+            if (startEvalWhite !== null && startEvalWhite !== undefined) evm[positions[0]] = startEvalWhite;
+            moveRecords.forEach((record, i) => {
+                if (record.evalWhite !== null && record.evalWhite !== undefined) evm[positions[i + 1]] = record.evalWhite;
+            });
+            return evm;
+        }
+
+        // Evaluate the positions aiMoveFacts reads (before the move, after it,
+        // and after the alternative) that have no stored eval yet.
+        async function aiPrepareFacts(indices) {
+            const evm = aiEvalMap();
+            const need = [];
+            const add = fen => {
+                if (fen && evm[fen] === undefined && need.indexOf(fen) === -1) need.push(fen);
+            };
+            indices.forEach(i => {
+                add(positions[i]);
+                add(positions[i + 1]);
+                const variation = moveRecords[i].variations && moveRecords[i].variations[0];
+                if (variation && variation.positions[1]) add(variation.positions[1]);
+            });
+            if (!need.length || !stockfish || !isReady) return;
+            for (const fen of need) {
+                const r = await analyzePositionOn(stockfish, fen, Math.min(DEPTH, 14));
+                if (r && r.depth > 0) {
+                    window.boardAiEvalCache[fen] = fen.split(' ')[1] === 'w' ? r.evaluation : -r.evaluation;
+                    if (r.pvUci && r.pvUci.length) window.boardPvMap[fen] = r.pvUci;
+                }
+            }
+        }
+
+        // The engine's best reply to each position, as SAN: the same "punishment" line
+        // that index.html's What went wrong reads. Reuses lines analysis already stored.
+        async function aiPunishLines(fens) {
+            const out = {};
+            const pvs = window.boardPvMap || {};
+            const found = {};
+            const todo = fens.filter(f => !(pvs[f] && pvs[f].length));
+            try {
+                if (todo.length && stockfish && isReady) {
+                    for (const fen of todo) {
+                        const r = await analyzePositionOn(stockfish, fen, Math.min(DEPTH, 14));
+                        if (r && r.pvUci && r.pvUci.length) {
+                            found[fen] = r.pvUci;
+                            window.boardPvMap[fen] = r.pvUci;
+                        }
+                    }
+                }
+            } catch (e) {
+                console.warn('AI comments: no engine lines (' + e.message + ')');
+            }
+            fens.forEach(f => { out[f] = uciLineToSan(f, found[f] || pvs[f], 6); });
+            return out;
+        }
+
+        // A move-tree-shaped view of moveRecords[i] so aiMoveFacts can stay the
+        // same code as index.html: n.parent.fen is the position before the move,
+        // n.parent.children[1] the first variation, n.fen the position after it,
+        // n.children[0] the next main-line move.
+        function aiNodeForMove(i) {
+            const record = moveRecords[i];
+            const before = positions[i];
+            const beforeParts = before.split(' ');
+            const node = {
+                san: record.san,
+                fen: positions[i + 1],
+                moveNumber: parseInt(beforeParts[5], 10) || 1,
+                isBlackMove: beforeParts[1] === 'b',
+                comment: record.comment,
+                parent: { fen: before, children: [] },
+                children: []
+            };
+
+            const variation = record.variations && record.variations[0];
+            if (variation && variation.moves.length) {
+                const startParts = variation.positions[0].split(' ');
+                const startTurn = startParts[1];
+                const startMoveNum = parseInt(startParts[5], 10) || 1;
+                let previous = null;
+                const altNodes = variation.moves.map((san, j) => {
+                    const isWhite = (j % 2 === 0) === (startTurn === 'w');
+                    const altNode = {
+                        san,
+                        fen: variation.positions[j + 1],
+                        moveNumber: startMoveNum + Math.floor((j + (startTurn === 'b' ? 1 : 0)) / 2),
+                        isBlackMove: !isWhite,
+                        children: []
+                    };
+                    if (previous) previous.children = [altNode];
+                    previous = altNode;
+                    return altNode;
+                });
+                node.parent.children = [null, altNodes[0]];
+            }
+
+            if (i + 1 < moveRecords.length) {
+                const nextParts = positions[i + 1].split(' ');
+                node.children = [{
+                    san: moveRecords[i + 1].san,
+                    moveNumber: parseInt(nextParts[5], 10) || 1,
+                    isBlackMove: nextParts[1] === 'b',
+                    children: []
+                }];
+            }
+            return node;
+        }
+
+        // Facts about one main-line move and its alternative, worked out here with
+        // chess.js and the stored evals, so the model words them instead of having
+        // to read the board from PGN text. Same text as index.html's aiMoveFacts.
+        function aiMoveFacts(i, punish) {
+            const VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+            const NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+            const evm = aiEvalMap();
+            const n = aiNodeForMove(i);
+            const label = m => m.moveNumber + (m.isBlackMove ? '... ' : '. ') + m.san;
+            const me = n.isBlackMove ? 'b' : 'w';
+            const side = c => c === 'w' ? 'White' : 'Black';
+            const sign = me === 'w' ? 1 : -1;
+            // Material balance seen from the mover's side
+            const balance = fen => Array.from(fen.split(' ')[0]).reduce((sum, ch) => {
+                const v = VAL[ch.toLowerCase()];
+                return v === undefined ? sum : sum + ((ch === ch.toUpperCase()) === (me === 'w') ? v : -v);
+            }, 0);
+            const material = d => d === 0 ? 'material unchanged' : (d > 0 ? 'wins ' : 'loses ') + Math.abs(d) + ' point' + (Math.abs(d) > 1 ? 's' : '') + ' of material';
+            // Captures that come out ahead: the target is undefended, or worth more than the attacker
+            const winningCaptures = fen => {
+                const g = new Chess(fen), out = [];
+                g.moves({ verbose: true }).forEach(m => {
+                    if (!m.captured) return;
+                    g.move(m.san);
+                    const defended = g.moves({ verbose: true }).some(r => r.to === m.to && r.captured);
+                    g.undo();
+                    const gain = VAL[m.captured] - (defended ? VAL[m.piece] : 0);
+                    if (gain > 0) out.push({ gain, san: m.san, text: m.san + ' takes the ' + NAME[m.captured] + ' on ' + m.to + (defended ? ' (defended, but it is worth more than the ' + NAME[m.piece] + ' taking it)' : ' (undefended)') });
+                });
+                return out.sort((a, b) => b.gain - a.gain).slice(0, 2);
+            };
+            const line = (start, plies) => {
+                const out = [];
+                for (let m = start; m && m.san && out.length < plies; m = m.children && m.children[0]) out.push(m);
+                return out;
+            };
+
+            const alt = line(n.parent.children[1], 6), a = alt[0];
+            let text = 'MOVE ' + label(n) + ' (' + side(me) + ')\n';
+            try {
+                const before = n.parent.fen;
+                const played = new Chess(before).move(n.san);
+                text = 'MOVE ' + label(n) + ' (' + side(me) + ' played the ' + NAME[played.piece] + ' to ' + played.to + (played.captured ? ', taking a ' + NAME[played.captured] : '') + ')\n';
+
+                const prev = evm[before], now = evm[n.fen], other = evm[a.fen];
+                if (now !== undefined && other !== undefined) {
+                    const drop = sign * (other - now) / 100;
+                    const verdict = drop >= 2 ? 'a blunder, far worse than ' + a.san : drop >= 1 ? 'a mistake, clearly worse than ' + a.san
+                        : drop >= 0.4 ? 'inaccurate, ' + a.san + ' was somewhat better' : drop > -0.3 ? 'about as good as ' + a.san : 'better than ' + a.san;
+                    const mine = cp => Math.abs(cp) > 9000 ? 'forced mate ' + (sign * cp > 0 ? 'for ' : 'against ') + side(me) : (sign * cp >= 0 ? '+' : '') + (sign * cp / 100).toFixed(1);
+                    text += '  Verdict: ' + verdict + '. Eval for ' + side(me) + ': ' + (prev !== undefined ? 'before ' + mine(prev) + ', ' : '') + 'after ' + n.san + ' ' + mine(now) + ', after ' + a.san + ' ' + mine(other) + '.\n';
+                } else {
+                    text += '  Alternative: ' + a.san + ' (no eval, so do not claim which is better).\n';
+                }
+
+                const reply = winningCaptures(n.fen);
+                if (reply.length) text += '  After ' + n.san + ', ' + side(me === 'w' ? 'b' : 'w') + ' can: ' + reply.map(x => x.text).join('; ') + '.\n';
+                const missed = winningCaptures(before).filter(x => x.san !== n.san);
+                if (missed.length) text += '  Before the move, ' + side(me) + ' could have: ' + missed.map(x => x.text).join('; ') + '.\n';
+
+                const next = n.children && n.children[0];
+                const bad = now !== undefined && other !== undefined && sign * (other - now) >= 70;
+                if (punish && punish.length) {
+                    const g = new Chess(n.fen), shown = [];
+                    let num = n.isBlackMove ? n.moveNumber + 1 : n.moveNumber, black = !n.isBlackMove, end = n.fen;
+                    for (const san of punish) {
+                        if (!g.move(san)) break;
+                        shown.push(num + (black ? '... ' : '. ') + san);
+                        end = g.fen();
+                        if (black) num++;
+                        black = !black;
+                    }
+                    // Only a line that takes material is called a punishment; otherwise the
+                    // model invents a loss that isn't there
+                    const lost = balance(end) < balance(before);
+                    text += '  ' + (bad && lost ? 'Punishment' : 'Best reply line') + ' (engine best play after ' + n.san + '): ' + shown.join(' ') + ' (' + side(me) + ' ' + material(balance(end) - balance(before)) + ' counting from before ' + n.san + ').\n';
+                    // What went wrong's hanging piece / fork check on that line
+                    if (bad) tagMistake(n.fen, punish, me).forEach(t => {
+                        text += '  What the opponent gets after ' + n.san + ' (' + t.tag + '): ' + t.text.replace(/\bYour\b/g, side(me) + "'s").replace(/\byour\b/g, side(me) + "'s") + '\n';
+                    });
+                    if (bad && !lost) text += '  Private note, never quote it: that line takes no material from ' + side(me) + '; the fault is what was missed or the position, not a loss.\n';
+                    if (bad && next) text += next.san === punish[0] ? '  Private note, never quote it: the opponent found that reply in the game.\n' : '  Private note, never quote it: the opponent missed it and played ' + label(next) + '.\n';
+                } else if (reply.length && next && next.san !== reply[0].san) {
+                    text += '  Private note, never quote it: in the game the opponent played ' + label(next) + ' instead.\n';
+                }
+
+                text += '  Alternative line: ' + alt.map(label).join(' ') + ' (' + side(me) + ' ' + material(balance(alt[alt.length - 1].fen) - balance(before)) + ').\n';
+                if (alt[1] && reply.some(x => x.san === alt[1].san)) text += '  Note: ' + a.san + ' also allows ' + alt[1].san + ', so that is NOT the difference between the two moves.\n';
+            } catch (e) {
+                // a position chess.js can't replay: give the model the bare line
+                text += '  Alternative line: ' + alt.map(label).join(' ') + '.\n';
+            }
+            return text;
+        }
+
+        // Main line with variations and [%eval] tags, for the non-variation prompt.
+        function boardPgnWithEvals(includeEvals = true) {
+            const parts = [];
+            const fmtEval = cp => {
+                if (Math.abs(cp) >= 9900) {
+                    const n = 10000 - Math.abs(cp);
+                    return '#' + (cp > 0 ? '' : '-') + n;
+                }
+                return '[%eval ' + (cp / 100).toFixed(2) + ']';
+            };
+            const pushMove = (san, mark, label, comment, cp) => {
+                if (label) parts.push(label);
+                parts.push(san + (mark || ''));
+                let text = comment || '';
+                if (includeEvals && cp !== null && cp !== undefined) {
+                    const tag = fmtEval(cp);
+                    text = text ? text + ' ' + tag : tag;
+                }
+                if (text) parts.push('{' + text + '}');
+            };
+            moveRecords.forEach(record => {
+                pushMove(record.san, record.mark, record.label, record.comment, record.evalWhite);
+                (record.variations || []).forEach(variation => {
+                    parts.push('(');
+                    const startTurn = variation.positions[0].split(' ')[1];
+                    variation.moves.forEach((san, j) => {
+                        const isWhite = (j % 2 === 0) === (startTurn === 'w');
+                        const label = (isWhite || j === 0) ? getVariationMoveLabel(variation, j) : '';
+                        const cp = (window.boardAiEvalCache || {})[variation.positions[j + 1]];
+                        pushMove(san, variation.marks && variation.marks[j], label,
+                            variation.comments && variation.comments[j],
+                            cp === undefined ? null : cp);
+                    });
+                    parts.push(')');
+                });
+            });
+            return parts.join(' ');
+        }
+
+        // Same as index.html's Copy PGN: the main line with its {comments} and the ( variations ),
+        // without [%eval] tags (those are only for the AI prompt).
+        function copyBoardPgn(btn) {
+            if (!moveRecords.length) { showToast('Load a game to the board first'); return; }
+            const pgn = boardPgnWithEvals(false);
+            const done = () => {
+                if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = '📋 Copy PGN'; }, 1500); }
+                showToast('PGN copied (with comments and variations)');
+            };
+            const fallback = () => {
+                const ta = document.createElement('textarea');
+                ta.value = pgn; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                document.body.appendChild(ta); ta.select();
+                let ok = false;
+                try { ok = document.execCommand('copy'); } catch (e) { }
+                ta.remove();
+                if (ok) done(); else showToast('Copy failed — select the PGN by hand');
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn).then(done).catch(fallback);
+            else fallback();
+        }
+
+        // AI comments use gemini-3.8-flash; ?model=gemini-... overrides it (e.g. the cheaper gemini-3.5-flash-lite)
+        function aiModel() {
+            const m = new URLSearchParams(location.search).get('model');
+            return m && /^gemini-[\w.\-]+$/.test(m) ? m : 'gemini-3.8-flash';
+        }
+
+        async function aiCommentKeyMoves(btnArg, opts) {
+            const onVars = !!(opts && opts.variations);
+            // Main-line moves that have a variation (an alternative to that move)
+            const varMoves = [];
+            moveRecords.forEach((record, i) => {
+                if (record.variations && record.variations.length) varMoves.push(i);
+            });
+            const mvLabel = i => moveRecords[i].label + ' ' + moveRecords[i].san;
+            if (onVars && moveRecords.length && !varMoves.length) { showToast('No main-line move on the board has a variation — run the analysis first'); return; }
+            // One click covers every variation move that doesn't have a comment yet
+            const todo = varMoves.filter(i => !lnCleanComment(moveRecords[i].comment));
+            if (onVars && moveRecords.length && !todo.length) { showToast('Every variation move already has a comment'); return; }
+            const btn = (btnArg && btnArg.nodeType === 1) ? btnArg : document.getElementById('aiCommentsBtn');
+            const btnId = btn && btn.id;
+            if (!moveRecords.length) { showToast('Load a game to the board first'); return; }
+            if (isAnalyzing) return;
+
+            let key = '';
+            try { key = (localStorage.getItem('sbReportAccessCode') || '').trim(); } catch (e) { }
+            if (!key && aiIsLocalServer()) key = 'local';
+            if (!key) {
+                key = (prompt('AI comments need an access code (or your own Gemini API key, AIza…):') || '').trim();
+                if (key) { try { localStorage.setItem('sbReportAccessCode', key); } catch (e) { } }
+            }
+            if (!key) { showToast('AI comments cancelled — no access code'); return; }
+
+            // Eval tags included so the model can see the real turning points
+            const pgn = boardPgnWithEvals();
+            if (btn) btn.disabled = true;
+            const origText = btn ? btn.textContent : '';
+            if (btn) btn.textContent = 'Commenting…';
+            const records = moveRecords;
+            // Lock the controls (and keep game loads / analysis out) while it runs.
+            isAnalyzing = true;
+            setAnalysisControlsLocked(true);
+            let applied = 0, already = 0;
+            try {
+                let batch = todo;
+                let punish = {};
+                if (onVars) {
+                    if (btn) btn.textContent = 'Engine lines…';
+                    console.log('AI comments model: ' + aiModel());
+                    await aiPrepareFacts(todo);
+                    // Quiet stop: the board was replaced while the engine was working.
+                    if (moveRecords !== records) return;
+                    punish = await aiPunishLines(todo.map(i => positions[i + 1]));
+                    // Quiet stop: the board was replaced while the engine was working.
+                    if (moveRecords !== records) return;
+                }
+                // Up to 3 passes: a long list can come back with moves missing
+                for (let pass = 1; pass <= (onVars ? 3 : 1); pass++) {
+                    if (btn && onVars) btn.textContent = 'Commenting ' + batch.length + (batch.length > 1 ? ' moves…' : ' move…');
+                    const r = await fetch('/api/chat', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            model: aiModel(),
+                            accessCode: /^(sk-|AIza)/.test(key) ? undefined : key,
+                            userApiKey: /^(sk-|AIza)/.test(key) ? key : undefined,
+                            messages: [{
+                                role: 'user',
+                                content: onVars
+                                    ? 'You are a chess coach. For each move below, write one coaching comment. The facts were computed by an engine and a program; they are correct. Output ONLY lines in this exact format, nothing else:\n' +
+                                      '<move number and move> { comment }\n' +
+                                      'Example of the style wanted (from a different game):\n' +
+                                      '21. Rd1 { Leaves the c3 knight undefended; Qe2 would have guarded it and kept the extra pawn. }\n' +
+                                      'Rules:\n' +
+                                      '- Comment EXACTLY these ' + batch.length + ' moves, one line each, skip none: ' + batch.map(mvLabel).join(', ') + '.\n' +
+                                      '- ONE sentence, at most 25 words.\n' +
+                                      '- Give the concrete reason: name the piece and square that is won, lost, left hanging or missed.\n' +
+                                      '- Use only what the facts say. Name only tactics (such as fork, pin, skewer, hanging piece, discovered attack) that appear in the listed facts; do not invent threats, pins, tactics or plans that are not listed.\n' +
+                                      "- A line that starts with 'What the opponent gets after' describes the opponent's reply, not something the played move does: never say the played move creates, makes or gives that fork, hanging piece or capture; say it allows it.\n" +
+                                      '- When a Punishment line is given, it is the reason the move is bad: say what it wins or does. A capture that is recaptured is not a gain; trust the material total.\n' +
+                                      "- Write each comment in your own words, like a coach talking to the student. NEVER copy a fact line word for word (not 'was attacked by … and had no defender — … just takes it', not 'After … hits … at once'). Say what the move allows or misses.\n" +
+                                      "- Never use the phrases 'in the best line', 'points of material', 'a better continuation', 'punishing line' or 'the opponent found it'. Name the concrete move and what it wins or allows, for example: 'Allows ...Qc1+, forking the knight on g5 and the king.'\n" +
+                                      "- Lines marked 'Private note, never quote it' are background for you only; do not repeat them or mention them.\n" +
+                                      '- Do not quote eval numbers. No flowery language.\n\n' +
+                                      batch.map(i => aiMoveFacts(i, punish[positions[i + 1]])).join('\n')
+                                    : 'Annotate this chess game with short coaching comments. Output ONLY lines in this exact format, nothing else:\n' +
+                                      '8. c4 { Classical cheesecake style. }\n' +
+                                      '10... Ne4 { Reasonable idea but easily rebuffed. }\n' +
+                                      'Rules:\n' +
+                                      '- Comment only the 6-12 most instructive moves (turning points, strategic ideas, critical mistakes). Skip routine moves.\n' +
+                                      '- ONE short sentence per comment, about 15 words max, evocative and thematic.\n' +
+                                      '- If there are [%eval] tags, use them to find the real turning points.\n' +
+                                      '- No markdown, no fences, no extra text — just the lines.\n\n' +
+                                      pgn
+                            }]
+                        })
+                    });
+                    const data = await r.json().catch(function () { return {}; });
+                    if (!r.ok || data.error) throw new Error(data.error || ('HTTP ' + r.status));
+                    // Quiet stop: a different game was loaded while the request was in flight.
+                    if (moveRecords !== records) return;
+                    const res = graftAiComments(data.content || '');
+                    applied += res.applied;
+                    if (pass === 1) already = res.already;
+                    if (!onVars) break;
+                    const left = batch.filter(i => !lnCleanComment(moveRecords[i].comment));
+                    if (!left.length || left.length === batch.length) break;   // done, or no progress
+                    batch = left;
+                }
+                let keptNote = already ? ' (' + already + ' already had a comment, left as is)' : '';
+                if (onVars) {
+                    const bare = varMoves.filter(i => !lnCleanComment(moveRecords[i].comment));
+                    if (bare.length) {
+                        keptNote += ' — ' + bare.length + ' of ' + varMoves.length + ' variation moves still have none (click again to retry)';
+                        console.warn('AI comments: no comment yet on ' + bare.map(mvLabel).join(', '));
+                    }
+                }
+                showToast(applied > 0 ? ('AI comments added to ' + applied + ' move' + (applied > 1 ? 's' : '') + keptNote)
+                                      : already > 0 ? ('Nothing added: ' + already + ' of those moves already have a comment')
+                                                    : 'No comment lines parsed from the AI reply');
+                console.log('AI comments grafted onto ' + applied + ' moves' + keptNote);
+            } catch (e) {
+                showToast('AI comments failed: ' + e.message + (applied ? ' (' + applied + ' comments were added first)' : ''));
+                console.warn('AI comments failed: ' + e.message);
+            } finally {
+                isAnalyzing = false;
+                setAnalysisControlsLocked(false);
+                const btnNow = btnId ? document.getElementById(btnId) : null;
+                if (btnNow) { btnNow.disabled = false; btnNow.textContent = origText || btnNow.textContent; }
+            }
+        }
+
+        // Parse "12. f5 { ... }" / "12... exf5 { ... }" lines and graft each
+        // comment onto the matching main-line record. Returns how many landed.
+        // A line whose SAN doesn't match the game is skipped, never forced.
+        function graftAiComments(text) {
+            const wanted = {};
+            String(text || '').split('\n').forEach(function (line) {
+                const m = line.replace(/\*+/g, '').match(/^\s*(?:[-•]\s*)?(\d+)(\.\.\.|\.)\s*(\S+)?\s*\{([^{}]*)\}/);
+                if (!m || !m[4].trim()) return;
+                const key = m[1] + m[2];
+                (wanted[key] = wanted[key] || []).push({ san: m[3] || null, comment: m[4].trim() });
+            });
+            let applied = 0, skipped = 0, already = 0;
+            moveRecords.forEach(function (record) {
+                const list = wanted[record.label] || [];
+                // Duplicated lines for one move: prefer the entry whose SAN matches
+                const w = list.find(function (x) { return x.san && x.san.replace(/[!?]+$/, '') === record.san.replace(/[!?]+$/, ''); }) ||
+                          list.find(function (x) { return !x.san; });
+                if (list.length && !w) {
+                    skipped++;
+                } else if (w) {
+                    // A move that already has a real comment (yours or an earlier AI run) is left alone:
+                    // adding to it is what used to double / stack comments on a re-run. Engine-only
+                    // comments ([%eval], [%clk]) don't count, so those moves still get the AI comment.
+                    if (lnCleanComment(record.comment)) { already++; }
+                    else { record.comment = record.comment ? record.comment + ' ' + w.comment : w.comment; applied++; }
+                }
+            });
+            if (skipped) console.warn('AI comments: skipped ' + skipped + ' line(s) whose SAN did not match the game');
+            if (applied) {
+                renderMoveList();
+                updateCommentSlot();
+            }
+            return { applied, already };
+        }
+
+        // ========================================================================
+        // ANALYZE
+        // ========================================================================
+
+        function setAnalysisControlsLocked(locked) {
+            const controlIds = [
+                'analyzeBtn', 'loadBtn', 'getEvalBtn', 'aiCommentsBtn', 'game-dropdown', 'fetch-games-btn', 'pgnInput',
+                'chesscom-username', 'num-games', 'flipBtn', 'resetBtn', 'prevBtn', 'nextBtn', 'nextVarBtn'
+            ];
+            controlIds.forEach(id => { document.getElementById(id).disabled = locked; });
+            document.getElementById('moveList').classList.toggle('locked', locked);
+            if (!locked) {
+                document.getElementById('analyzeBtn').disabled = !isReady;
+                updateNavButtons();
+            }
+        }
+
+        async function getEvalForLoadedPgn() {
+            if (isAnalyzing) return;
+            if (!isReady) {
+                setStatus('error', 'Engine not ready yet — wait for Stockfish');
+                return;
+            }
+            if (moveRecords.length === 0) {
+                setStatus('error', 'Load a PGN to the board first');
+                return;
+            }
+
+            const tasks = [];
+            if (startEvalWhite === null || startEvalWhite === undefined) {
+                tasks.push({ fen: positions[0], apply: cp => { startEvalWhite = cp; } });
+            }
+            moveRecords.forEach((record, i) => {
+                if (record.evalWhite === null || record.evalWhite === undefined) {
+                    tasks.push({ fen: positions[i + 1], apply: cp => { record.evalWhite = cp; } });
+                }
+            });
+            if (tasks.length === 0) {
+                setProgress(1, 'Every main-line position already has an eval');
+                setStatus('ready', 'All main-line evals are already filled');
+                return;
+            }
+
+            isAnalyzing = true;
+            const button = document.getElementById('getEvalBtn');
+            button.textContent = 'Getting Eval…';
+            setAnalysisControlsLocked(true);
+            setStatus('working', `Getting ${tasks.length} main-line eval${tasks.length === 1 ? '' : 's'}…`);
+            setProgress(0, `Getting eval 0/${tasks.length} (depth ${DEPTH})…`);
+            let filled = 0;
+            try {
+                for (let i = 0; i < tasks.length; i++) {
+                    const task = tasks[i];
+                    const sf = await analyzePositionOn(stockfish, task.fen, DEPTH);
+                    if (sf.depth > 0) {
+                        const cp = task.fen.split(' ')[1] === 'w' ? sf.evaluation : -sf.evaluation;
+                        task.apply(cp);
+                        if (sf.pvUci && sf.pvUci.length) {
+                            window.boardPvMap = window.boardPvMap || {};
+                            window.boardPvMap[task.fen] = sf.pvUci;
+                        }
+                        filled++;
+                    }
+                    setProgress((i + 1) / tasks.length,
+                        `Getting eval ${i + 1}/${tasks.length} (depth ${DEPTH})…`);
+                    button.textContent = `Getting Eval… ${i + 1}/${tasks.length}`;
+                    renderMoveList();
+                    updateCommentSlot();
+                }
+                setProgress(1, `Evals complete — ${filled} filled, ${tasks.length - filled} unavailable`);
+                setStatus('ready', `Main-line evals complete — ${filled} filled`);
+            } catch (error) {
+                setStatus('error', error.message || 'Could not get evals');
+            } finally {
+                isAnalyzing = false;
+                button.textContent = 'Get Eval';
+                setAnalysisControlsLocked(false);
+            }
+        }
+
+        document.getElementById('getEvalBtn').addEventListener('click', getEvalForLoadedPgn);
+
+        async function analyzeGame() {
+            if (isAnalyzing) return;
+            const pgn = document.getElementById('pgnInput').value.trim();
+            if (!pgn) {
+                setStatus('error', 'Please enter a PGN');
+                return;
+            }
+            if (!isReady) {
+                setStatus('error', 'Engine not ready yet — wait for Stockfish');
+                return;
+            }
+
+            isAnalyzing = true;
+            setAnalysisControlsLocked(true);
+            setProgress(0, 'Preparing…');
+            document.getElementById('moveList').innerHTML = '<p class="hint">Analyzing…</p>';
+            setStatus('working', 'Analyzing main line…');
+
+            try {
+                // Parse the same main line used by the no-engine board loader,
+                // retaining any variations already present in the pasted PGN.
+                const parsed = parsePgnMainLine(pgn);
+                const startPositions = parsed.startPositions;
+                const moves = parsed.moves;
+                window.startTurn = parsed.startTurn;
+                window.startMoveNum = parsed.startMoveNum;
+
+                // Main pass: evaluate every position (start + after each move).
+                const evals = new Array(startPositions.length);
+                const pvs = new Array(startPositions.length);
+                for (let i = 0; i < startPositions.length; i++) {
+                    setProgress(((i + 0.5) / startPositions.length) * 0.7,
+                        `Analyzing main line ${i + 1}/${startPositions.length} (depth ${DEPTH})…`);
+                    const sf = await analyzePositionOn(stockfish, startPositions[i], DEPTH);
+                    const turn = startPositions[i].split(' ')[1];
+                    evals[i] = turn === 'w' ? sf.evaluation : -sf.evaluation;
+                    pvs[i] = sf.pvUci;
+                }
+
+                // Swings and severity flags, in game order (White's perspective).
+                const records = [];
+                let prevEval = evals[0];
+                for (let i = 0; i < moves.length; i++) {
+                    const isWhite = (i % 2 === 0) === (window.startTurn === 'w');
+                    const moveNum = window.startMoveNum + Math.floor((i + (window.startTurn === 'b' ? 1 : 0)) / 2);
+                    const label = isWhite ? `${moveNum}.` : `${moveNum}...`;
+                    const currentEval = evals[i + 1];
+                    const swing = isWhite ? currentEval - prevEval : prevEval - currentEval;
+
+                    let severity = null;
+                    if (swing <= -BLUNDER_THRESHOLD) severity = 'BLUNDER';
+                    else if (swing <= -MISTAKE_THRESHOLD) severity = 'MISTAKE';
+
+                    let bestMove = null;
+                    if (severity && pvs[i] && pvs[i].length > 0) {
+                        bestMove = uciToSan(startPositions[i], pvs[i][0]);
+                    }
+
+                    records.push({
+                        san: moves[i], mark: parsed.marks[i] || '', comment: parsed.comments[i] || '',
+                        label, evalWhite: currentEval, swing, severity, bestMove,
+                        variations: parsed.variations[i] || []
+                    });
+                    prevEval = currentEval;
+                }
+
+                positions = startPositions;
+                startEvalWhite = evals[0];
+                moveRecords = records;
+                // Keep the main-pass PVs: AI comments reuse the engine's best reply
+                // after each move instead of searching the same position again.
+                window.boardPvMap = {};
+                for (let i = 0; i < startPositions.length; i++) {
+                    if (pvs[i] && pvs[i].length) window.boardPvMap[startPositions[i]] = pvs[i];
+                }
+                window.boardAiEvalCache = {};
+                setCurrentIndex(0, false);
+
+                // Second pass, matching index.html: analyze the position before each
+                // mistake/blunder and attach the best five-halfmove line as a branch.
+                // A PGN branch at that move takes precedence over a generated one.
+                const variationTargets = records.map((record, index) => ({ record, index }))
+                    .filter(({ record }) => record.severity && record.variations.length === 0);
+                let addedVariations = 0;
+                if (variationTargets.length > 0) {
+                    setStatus('working', `Adding ${variationTargets.length} best-line variation(s)…`);
+                }
+                for (let targetIndex = 0; targetIndex < variationTargets.length; targetIndex++) {
+                    const { record, index } = variationTargets[targetIndex];
+                    setProgress(0.7 + 0.3 * (targetIndex / variationTargets.length),
+                        `Analyzing variation ${targetIndex + 1}/${variationTargets.length} before ${record.label} ${record.san}…`);
+                    try {
+                        const sf = await analyzePositionOn(stockfish, startPositions[index], DEPTH);
+                        const variation = variationFromUci(startPositions[index], sf.pvUci);
+                        if (variation) {
+                            record.variations.push(variation);
+                            addedVariations++;
+                            renderMoveList();
+                        }
+                    } catch (variationError) {
+                        // Keep the main-line analysis if one variation search fails.
+                        console.warn('Variation analysis failed:', variationError);
+                    }
+                }
+
+                setProgress(1, `Analysis complete — ${moves.length} move${moves.length === 1 ? '' : 's'}, ` +
+                    `${addedVariations} variation${addedVariations === 1 ? '' : 's'} added`);
+                setStatus('ready', 'Analysis complete');
+            } catch (e) {
+                positions = [new Chess().fen()];
+                startEvalWhite = null;
+                moveRecords = [];
+                window.startTurn = 'w';
+                window.startMoveNum = 1;
+                window.boardPvMap = {};
+                window.boardAiEvalCache = {};
+                setCurrentIndex(0, false);
+                setStatus('error', e.message);
+                document.getElementById('progress').style.display = 'none';
+                document.getElementById('moveList').innerHTML = '<p class="hint">Could not analyze that PGN.</p>';
+            } finally {
+                isAnalyzing = false;
+                setAnalysisControlsLocked(false);
+            }
+        }
+
+
+        // ========================================================================
+        // GOOGLE SHEETS GAME PICKER (ported from index.html)
+        // ==========================================================================
+
+        const GDRIVE_CLIENT_ID = '1095683227908-7ro25k16mprkf408i3lf583gti8v759b.apps.googleusercontent.com';
+        const GDRIVE_SCOPES = 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets';
+        const GDRIVE_PICKER_LAST_KEY = 'chessAnalysis:lastGoogleSheetGamePickerSelection';
+
+        let gdriveAccessToken = null;
+        let gdriveTokenClient = null;
+        let gdriveWorkbook = null;
+        let gdriveFileId = null;
+        let gdriveFileName = '';
+        let gdrivePickerSheetName = '';
+        let gdrivePickerMode = 'read';
+        let gdriveAutoFilledText = '';
+
+        function gdriveSetStatus(msg) {
+            var el = document.getElementById('gdriveTopStatus');
+            if (el) el.textContent = msg;
+        }
+
+        function gdrivePickerStatus(message) {
+            var el = document.getElementById('gdrive-picker-status');
+            if (el) el.textContent = message || '';
+        }
+
+        function gdrivePickerSetMode(mode) {
+            gdrivePickerMode = mode === 'write' ? 'write' : 'read';
+            var isWrite = gdrivePickerMode === 'write';
+            document.getElementById('gdrive-picker-read-mode').classList.toggle('active', !isWrite);
+            document.getElementById('gdrive-picker-read-mode').setAttribute('aria-pressed', String(!isWrite));
+            document.getElementById('gdrive-picker-write-mode').classList.toggle('active', isWrite);
+            document.getElementById('gdrive-picker-write-mode').setAttribute('aria-pressed', String(isWrite));
+            document.getElementById('gdrive-picker-read-panel').hidden = isWrite;
+            document.getElementById('gdrive-picker-write-panel').hidden = !isWrite;
+            if (isWrite) {
+                document.getElementById('gdrive-picker-write-target').textContent = gdriveFileName + ' → ' + gdrivePickerSheetName;
+                var current = document.getElementById('gdrive-picker-write-content').value;
+                if (!current.trim() || current === gdriveAutoFilledText) gdrivePickerUseCurrentBoard();
+            }
+        }
+
+        // The game as it is on the board now, including moves played there.
+        function gdrivePickerCurrentGameText() {
+            if (!moveRecords.length) return getCurrentFen();
+            var start = positions[0];
+            var header = start === new Chess().fen() ? '' : '[SetUp "1"]\n[FEN "' + start + '"]\n\n';
+            return header + boardPgnWithEvals();
+        }
+
+        function gdrivePickerUseCurrentBoard() {
+            gdriveAutoFilledText = gdrivePickerCurrentGameText();
+            document.getElementById('gdrive-picker-write-content').value = gdriveAutoFilledText;
+            gdrivePickerStatus('Current board copied into the write form. Review it, then append.');
+        }
+
+        async function gdrivePickerAppendGame() {
+            if (!gdriveAccessToken) { gdrivePickerStatus('Sign in with Google before writing.'); return; }
+            if (!gdriveFileId || !gdrivePickerSheetName) { gdrivePickerStatus('Choose a spreadsheet and sheet first.'); return; }
+            var name = document.getElementById('gdrive-picker-write-name').value.trim();
+            var content = document.getElementById('gdrive-picker-write-content').value.trim();
+            if (!name) { gdrivePickerStatus('Enter a game name before appending.'); return; }
+            if (!content) { gdrivePickerStatus('Enter PGN/FEN or use the current board before appending.'); return; }
+
+            var button = document.getElementById('gdrive-picker-append');
+            button.disabled = true;
+            gdrivePickerStatus('Appending game to "' + gdrivePickerSheetName + '"…');
+            try {
+                var range = "'" + gdrivePickerSheetName.replace(/'/g, "''") + "'!A:B";
+                var encodedRange = encodeURIComponent(range).replace(/'/g, '%27');
+                var url = 'https://sheets.googleapis.com/v4/spreadsheets/' + encodeURIComponent(gdriveFileId) + '/values/' + encodedRange + ':append?valueInputOption=RAW&insertDataOption=INSERT_ROWS';
+                var resp = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        Authorization: 'Bearer ' + gdriveAccessToken,
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ values: [[name, content]] })
+                });
+                if (!resp.ok) {
+                    var errData = await resp.json().catch(function() { return {}; });
+                    throw new Error(errData.error && errData.error.message ? errData.error.message : 'HTTP ' + resp.status);
+                }
+                gdriveSetStatus('Appended "' + name + '" to ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
+                gdrivePickerStatus('Appended "' + name + '" to this sheet.');
+                // Refresh the local workbook so Read mode immediately includes the new card.
+                var loaded = await gdriveLoadSpreadsheet(gdriveFileId, gdriveFileName);
+                if (loaded) {
+                    gdrivePickerRenderCards(gdrivePickerSheetName);
+                    gdrivePickerSetMode('write');
+                    gdrivePickerStatus('Appended "' + name + '". The sheet is refreshed; switch to Read to see the new card.');
+                } else {
+                    gdrivePickerStatus('Appended "' + name + '", but the sheet could not be refreshed. Reopen this sheet to see the new card.');
+                }
+                document.getElementById('gdrive-picker-write-name').value = '';
+                document.getElementById('gdrive-picker-write-content').value = '';
+            } catch (err) {
+                gdrivePickerStatus('Could not append game: ' + err.message);
+            } finally {
+                button.disabled = false;
+            }
+        }
+
+        function gdrivePickerReadLastSelection() {
+            try {
+                var saved = JSON.parse(localStorage.getItem(GDRIVE_PICKER_LAST_KEY) || 'null');
+                if (saved && saved.fileId && saved.fileName && saved.sheetName) return saved;
+            } catch (e) {}
+            return null;
+        }
+
+        function gdrivePickerRememberSelection(sheetName) {
+            if (!gdriveFileId || !gdriveFileName || !sheetName) return;
+            try {
+                localStorage.setItem(GDRIVE_PICKER_LAST_KEY, JSON.stringify({
+                    fileId: gdriveFileId,
+                    fileName: gdriveFileName,
+                    sheetName: sheetName
+                }));
+            } catch (e) {}
+        }
+
+        function gdrivePickerForgetLastSelection() {
+            try { localStorage.removeItem(GDRIVE_PICKER_LAST_KEY); } catch (e) {}
+        }
+
+        function gdriveClearPickerSelection() {
+            document.getElementById('gdrive-picker-files').hidden = false;
+            document.getElementById('gdrive-picker-tools').hidden = false;
+            document.getElementById('gdrive-picker-sheet-section').hidden = true;
+            document.getElementById('gdrive-picker-card-section').hidden = true;
+            document.getElementById('gdrive-picker-sheets').replaceChildren();
+            document.getElementById('gdrive-picker-cards').replaceChildren();
+            document.getElementById('gdrive-picker-back-btn').hidden = true;
+            document.getElementById('gdrive-picker-back-btn').textContent = 'Back';
+            document.getElementById('gdrive-picker-title').textContent = 'Choose a Google spreadsheet';
+            gdrivePickerSheetName = '';
+            gdrivePickerSetMode('read');
+        }
+
+        window.gdriveClosePicker = function() {
+            var modal = document.getElementById('gdrive-picker-modal');
+            if (modal) modal.style.display = 'none';
+        };
+
+        window.gdriveOpenPicker = function() {
+            if (!gdriveAccessToken) {
+                if (gdriveTokenClient) gdriveTokenClient.requestAccessToken();
+                else gdriveSetStatus('Google API not loaded yet. Try again.');
+                return;
+            }
+            document.getElementById('gdrive-picker-modal').style.display = 'flex';
+            document.getElementById('gdrive-picker-search').value = '';
+            gdriveClearPickerSelection();
+            gdrivePickerRestoreLastSelection();
+        };
+
+        async function gdrivePickerRestoreLastSelection() {
+            var saved = gdrivePickerReadLastSelection();
+            if (!saved) {
+                await gdrivePickerListFiles('');
+                return;
+            }
+
+            document.getElementById('gdrive-picker-files').hidden = true;
+            document.getElementById('gdrive-picker-tools').hidden = true;
+            gdrivePickerStatus('Opening ' + saved.fileName + ' — ' + saved.sheetName + '…');
+            var loaded = await gdriveLoadSpreadsheet(saved.fileId, saved.fileName);
+            if (loaded && gdriveWorkbook && gdriveWorkbook.Sheets[saved.sheetName]) {
+                gdrivePickerRenderCards(saved.sheetName);
+                return;
+            }
+
+            gdrivePickerForgetLastSelection();
+            await gdrivePickerListFiles('');
+            gdrivePickerStatus('Could not reopen the saved sheet. Choose a spreadsheet again.');
+        }
+
+        async function gdrivePickerListFiles(searchText) {
+            if (!gdriveAccessToken) return;
+            var filesEl = document.getElementById('gdrive-picker-files');
+            filesEl.replaceChildren();
+            gdriveClearPickerSelection();
+            filesEl.hidden = false;
+            document.getElementById('gdrive-picker-tools').hidden = false;
+            gdrivePickerStatus(searchText ? 'Searching spreadsheets…' : 'Loading recent spreadsheets…');
+
+            var q = "mimeType='application/vnd.google-apps.spreadsheet' and trashed=false";
+            if (searchText) {
+                var escapedName = searchText.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+                q += " and name contains '" + escapedName + "'";
+            }
+            var params = new URLSearchParams({
+                q: q,
+                pageSize: '100',
+                orderBy: 'modifiedTime desc',
+                fields: 'files(id,name,mimeType,modifiedTime)'
+            });
+            try {
+                var resp = await fetch('https://www.googleapis.com/drive/v3/files?' + params.toString(), {
+                    headers: { Authorization: 'Bearer ' + gdriveAccessToken }
+                });
+                if (!resp.ok) {
+                    var err = await resp.json().catch(function() { return {}; });
+                    throw new Error(err.error && err.error.message ? err.error.message : 'HTTP ' + resp.status);
+                }
+                var data = await resp.json();
+                var files = data.files || [];
+                if (!files.length) {
+                    gdrivePickerStatus(searchText ? 'No spreadsheets found with that name.' : 'No recent spreadsheets found. Search by name to find one.');
+                    return;
+                }
+                gdrivePickerStatus(searchText ? 'Select a spreadsheet from the search results:' : 'Recent spreadsheets — select one to choose a sheet:');
+                files.forEach(function(file) {
+                    var button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'gdrive-picker-file';
+                    var name = document.createElement('span');
+                    name.textContent = file.name || '(Untitled spreadsheet)';
+                    var meta = document.createElement('small');
+                    meta.textContent = file.modifiedTime ? 'Modified ' + new Date(file.modifiedTime).toLocaleString() : 'Google spreadsheet';
+                    button.append(name, meta);
+                    button.addEventListener('click', function() { gdrivePickerSelectFile(file); });
+                    filesEl.appendChild(button);
+                });
+            } catch (err) {
+                gdrivePickerStatus('Could not list spreadsheets: ' + err.message);
+            }
+        }
+
+        async function gdrivePickerSelectFile(file) {
+            gdrivePickerStatus('Loading "' + (file.name || 'spreadsheet') + '"…');
+            gdrivePickerClearSectionsAfterFiles();
+            var loaded = await gdriveLoadSpreadsheet(file.id, file.name || '(Untitled spreadsheet)');
+            if (!loaded) {
+                document.getElementById('gdrive-picker-files').hidden = false;
+                document.getElementById('gdrive-picker-tools').hidden = false;
+                var topStatus = document.getElementById('gdriveTopStatus');
+                gdrivePickerStatus('Could not open spreadsheet. ' + (topStatus ? topStatus.textContent : ''));
+                return;
+            }
+
+            document.getElementById('gdrive-picker-files').hidden = true;
+            document.getElementById('gdrive-picker-tools').hidden = true;
+            document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+            document.getElementById('gdrive-picker-title').textContent = 'Choose a sheet';
+            document.getElementById('gdrive-picker-back-btn').textContent = 'Back to spreadsheets';
+            document.getElementById('gdrive-picker-back-btn').hidden = false;
+            var section = document.getElementById('gdrive-picker-sheet-section');
+            var sheets = document.getElementById('gdrive-picker-sheets');
+            document.getElementById('gdrive-picker-sheet-heading').textContent = 'Sheets in ' + gdriveFileName;
+            sheets.replaceChildren();
+            section.hidden = false;
+            gdriveWorkbook.SheetNames.forEach(function(sheetName) {
+                var button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'gdrive-picker-sheet';
+                button.textContent = sheetName;
+                button.addEventListener('click', function() {
+                    sheets.querySelectorAll('.gdrive-picker-sheet').forEach(function(item) { item.classList.remove('active'); });
+                    button.classList.add('active');
+                    gdrivePickerRenderCards(sheetName);
+                });
+                sheets.appendChild(button);
+            });
+            gdrivePickerStatus('');
+        }
+
+        function gdrivePickerClearSectionsAfterFiles() {
+            document.getElementById('gdrive-picker-sheet-section').hidden = true;
+            document.getElementById('gdrive-picker-card-section').hidden = true;
+            document.getElementById('gdrive-picker-sheets').replaceChildren();
+            document.getElementById('gdrive-picker-cards').replaceChildren();
+            gdrivePickerSheetName = '';
+        }
+
+        function gdrivePickerLooksLikeHeader(row) {
+            var first = String(row && row[0] || '').trim().toLowerCase();
+            var second = String(row && row[1] || '').trim().toLowerCase();
+            var nameWords = ['name', 'title', 'opening', 'front', 'game', 'label'];
+            var pgnWords = ['pgn', 'fen', 'moves', 'back', 'game pgn', 'position', 'pgn/fen', 'fen/pgn', 'pgn / fen', 'fen / pgn'];
+            return nameWords.indexOf(first) >= 0 && pgnWords.indexOf(second) >= 0;
+        }
+
+        function gdrivePickerRenderCards(sheetName) {
+            if (!gdriveWorkbook || !gdriveWorkbook.Sheets[sheetName]) return;
+            var sheet = gdriveWorkbook.Sheets[sheetName];
+            var rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '', blankrows: true });
+            var firstDataIndex = rawRows.length && gdrivePickerLooksLikeHeader(rawRows[0]) ? 1 : 0;
+            var cards = document.getElementById('gdrive-picker-cards');
+            var section = document.getElementById('gdrive-picker-card-section');
+            var records = [];
+
+            rawRows.forEach(function(row, index) {
+                if (index < firstDataIndex) return;
+                row = row || [];
+                var name = String(row[0] == null ? '' : row[0]).trim();
+                var content = String(row[1] == null ? '' : row[1]).trim()
+                    .replace(/\[(\w+) ""(.*?)""\]/g, '[$1 "$2"]');   // CSV-doubled quotes; leaves [Event ""] alone
+                if (!name && !content) return;
+                records.push({ name: name || ('Game ' + (index + 1)), content: content, sheetRow: index + 1 });
+            });
+
+            gdrivePickerSheetName = sheetName;
+            gdrivePickerRememberSelection(sheetName);
+            gdrivePickerSetMode('read');
+            document.getElementById('gdrive-picker-card-heading').textContent = sheetName + ' — choose a game (column 2 loads to the board)';
+            cards.replaceChildren();
+            document.getElementById('gdrive-picker-sheet-section').hidden = true;
+            section.hidden = false;
+            document.getElementById('gdrive-picker-title').textContent = 'Choose a game';
+            document.getElementById('gdrive-picker-back-btn').textContent = 'Back to sheets';
+            document.getElementById('gdrive-picker-back-btn').hidden = false;
+            document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+
+            if (!records.length) {
+                gdrivePickerStatus('This sheet has no game rows.');
+                return;
+            }
+
+            records.forEach(function(record) {
+                var card = document.createElement('button');
+                card.type = 'button';
+                card.className = 'gdrive-picker-card';
+                card.disabled = !record.content;
+                var title = document.createElement('span');
+                title.className = 'gdrive-picker-card-title';
+                title.textContent = record.name;
+                var preview = document.createElement('span');
+                preview.className = 'gdrive-picker-card-preview';
+                preview.textContent = record.content ? (record.content.length > 230 ? record.content.slice(0, 230) + '…' : record.content) : 'No PGN/FEN in column 2';
+                var meta = document.createElement('span');
+                meta.className = 'gdrive-picker-card-meta';
+                meta.textContent = 'Row ' + record.sheetRow + (record.content ? ' · click to load' : ' · empty');
+                card.append(title, preview, meta);
+                card.addEventListener('click', function() { gdrivePickerLoadCard(record); });
+                cards.appendChild(card);
+            });
+            gdrivePickerStatus(records.length + ' game row' + (records.length === 1 ? '' : 's') + ' in "' + sheetName + '". Scroll and choose one to load it on the board.');
+        }
+
+        function loadFenOntoBoard(fen) {
+            const chess = new Chess();
+            if (!chess.load(fen)) throw new Error('Invalid FEN');
+            window.game = chess;
+            positions = [chess.fen()];
+            moveRecords = [];
+            window.startTurn = chess.turn();
+            window.startMoveNum = parseInt(chess.fen().split(' ')[5], 10) || 1;
+            currentIndex = 0;
+            activeVariation = null;
+            startEvalWhite = null;
+            window.boardPvMap = {};
+            window.boardAiEvalCache = {};
+            document.getElementById('progress').style.display = 'none';
+            setCurrentIndex(0, false);
+            setStatus('ready', 'Loaded FEN position — no moves');
+        }
+
+        function gdrivePickerLoadCard(record) {
+            var text = String(record.content || '').trim();
+            if (!text) return;
+            if (isAnalyzing) {
+                gdrivePickerStatus('Analysis is running. Load the game after it finishes.');
+                return;
+            }
+            // The two move counters are optional; chess.js needs them, so add them.
+            var fenMatch = text.match(/^([rnbqkp1-8\/]+\s+[wb]\s+(?:-|[KQkq]+)\s+(?:-|[a-h][36]))(\s+\d+\s+\d+)?$/i);
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function() {});
+                if (fenMatch) {
+                    loadFenOntoBoard(fenMatch[1] + (fenMatch[2] || ' 0 1'));
+                    document.getElementById('pgnInput').value = '';   // don't leave the previous game there
+                } else {
+                    document.getElementById('pgnInput').value = text;
+                    applyPgnStringToBoard(text);
+                    setStatus('ready', 'Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
+                }
+                gdriveSetStatus('Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
+                gdrivePickerStatus('Loaded "' + record.name + '" onto the board.');
+                window.gdriveClosePicker();
+            } catch (err) {
+                gdrivePickerStatus('Could not load "' + record.name + '": ' + err.message);
+            }
+        }
+
+        document.getElementById('gdrive-picker-search-btn').addEventListener('click', function() {
+            gdrivePickerListFiles(document.getElementById('gdrive-picker-search').value.trim());
+        });
+        document.getElementById('gdrive-picker-read-mode').addEventListener('click', function() {
+            gdrivePickerSetMode('read');
+            gdrivePickerStatus('Choose a game to load its column B PGN/FEN onto the board.');
+        });
+        document.getElementById('gdrive-picker-write-mode').addEventListener('click', function() {
+            gdrivePickerSetMode('write');
+        });
+        document.getElementById('gdrive-picker-use-board').addEventListener('click', gdrivePickerUseCurrentBoard);
+        document.getElementById('gdrive-picker-append').addEventListener('click', gdrivePickerAppendGame);
+        document.getElementById('gdrive-picker-search').addEventListener('keydown', function(event) {
+            if (event.key === 'Enter') gdrivePickerListFiles(this.value.trim());
+        });
+        document.getElementById('gdrive-picker-recent-btn').addEventListener('click', function() {
+            document.getElementById('gdrive-picker-search').value = '';
+            gdrivePickerListFiles('');
+        });
+        document.getElementById('gdrive-picker-back-btn').addEventListener('click', function() {
+            var cards = document.getElementById('gdrive-picker-card-section');
+            var sheets = document.getElementById('gdrive-picker-sheet-section');
+            if (!cards.hidden) {
+                cards.hidden = true;
+                sheets.hidden = false;
+                document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+                document.getElementById('gdrive-picker-title').textContent = 'Choose a sheet';
+                this.textContent = 'Back to spreadsheets';
+                gdrivePickerStatus('');
+            } else if (!sheets.hidden) {
+                sheets.hidden = true;
+                document.getElementById('gdrive-picker-files').hidden = false;
+                document.getElementById('gdrive-picker-tools').hidden = false;
+                document.querySelector('#gdrive-picker-modal .gdrive-picker-content').scrollTop = 0;
+                document.getElementById('gdrive-picker-title').textContent = 'Choose a Google spreadsheet';
+                this.hidden = true;
+                gdrivePickerStatus('Select a spreadsheet to choose one of its sheets.');
+            }
+        });
+        document.addEventListener('keydown', function(event) {
+            if (event.key === 'Escape') window.gdriveClosePicker();
+        });
+
+        async function gdriveLoadSpreadsheet(fileId, fileName) {
+            try {
+                gdriveFileId = fileId;
+                gdriveFileName = fileName || gdriveFileName;
+                gdriveWorkbook = null;
+                var exportMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+                var resp = await fetch('https://www.googleapis.com/drive/v3/files/' + fileId + '/export?mimeType=' + encodeURIComponent(exportMime), {
+                    headers: { Authorization: 'Bearer ' + gdriveAccessToken }
+                });
+                if (!resp.ok) throw new Error('Export failed');
+                var arrayBuffer = await resp.arrayBuffer();
+                gdriveWorkbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+
+                gdriveSetStatus('Loaded "' + fileName + '" — ' + gdriveWorkbook.SheetNames.length + ' sheets');
+                return true;
+            } catch (err) {
+                gdriveSetStatus('Error: ' + err.message);
+                return false;
+            }
+        }
+
+        // Google OAuth
+        function gdriveInitClient() {
+            if (window.google && window.google.accounts) {
+                gdriveTokenClient = window.google.accounts.oauth2.initTokenClient({
+                    client_id: GDRIVE_CLIENT_ID,
+                    scope: GDRIVE_SCOPES,
+                    callback: function(response) {
+                        if (response.access_token) {
+                            gdriveAccessToken = response.access_token;
+                            document.getElementById('gnSignInBtn').textContent = 'Sign out of Google';
+                            document.getElementById('gnRecentBtn').disabled = false;
+                            document.getElementById('gdriveTopStatus').textContent = 'Signed in to Google Sheets';
+                            gdriveSetStatus('Signed in. Choose a spreadsheet to browse games.');
+                            gdriveOpenPicker();
+                        }
+                    },
+                });
+            }
+        }
+
+        const checkGoogle = setInterval(function() {
+            if (window.google && window.google.accounts) {
+                clearInterval(checkGoogle);
+                gdriveInitClient();
+            }
+        }, 200);
+
+        window.gdriveSignIn = function() {
+            if (gdriveAccessToken) {
+                gdriveAccessToken = null;
+                gdriveWorkbook = null;
+                gdriveFileId = null;
+                gdriveFileName = '';
+                document.getElementById('gnSignInBtn').textContent = 'Sign in with Google';
+                document.getElementById('gnRecentBtn').disabled = true;
+                document.getElementById('gdriveTopStatus').textContent = 'Signed out';
+                gdriveClosePicker();
+                gdriveSetStatus('Signed out');
+                return;
+            }
+            if (gdriveTokenClient) {
+                gdriveTokenClient.requestAccessToken();
+            } else {
+                gdriveSetStatus('Google API not loaded yet. Try again.');
+            }
+        };
+
+        // ========================================================================
+        // INIT
+        // ========================================================================
+
+        initStockfish();
+        updateStatus();
+        updateNavButtons();
+        updateMaterialDisplay(getCurrentFen());
+
+        try {
+            const savedUsername = localStorage.getItem('chesscomUsername');
+            if (savedUsername) document.getElementById('chesscom-username').value = savedUsername;
+        } catch (e) {
+            // Ignore unavailable browser storage.
+        }
+        document.getElementById('chesscom-username').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') fetchChesscomGames();
+        });
+    </script>
+</body>
+</html>
