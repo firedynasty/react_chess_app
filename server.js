@@ -2,9 +2,10 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-// OPENAI_API_KEY / ACCESS_CODE for the OpenAI path, the same as Vercel's
+// OPENAI_API_KEY / GEMINI_API_KEY / ACCESS_CODE, the same as Vercel's. Both files are
+// read (loadEnvFile never overrides a variable that is already set, so .env.local wins).
 for (const f of ['.env.local', '.env']) {
-    try { process.loadEnvFile(path.join(__dirname, f)); break; } catch (e) { }
+    try { process.loadEnvFile(path.join(__dirname, f)); } catch (e) { }
 }
 
 const PORT = process.env.PORT || 8000;
@@ -126,6 +127,33 @@ function readJson(req) {
     });
 }
 
+// /api/chat only (AI comments): when the Mac Studio is unreachable, answer with Gemini
+// (GEMINI_API_KEY) instead of this laptop's smaller Ollama model. A forced OLLAMA_URL is
+// respected and never goes to Gemini. The Studio check is cached for 30 s.
+let studioCheck = { at: 0, up: true };
+async function studioReachable() {
+    if (process.env.OLLAMA_URL) return true;
+    if (Date.now() - studioCheck.at < 30000) return studioCheck.up;
+    let up = true;
+    try { await tags(STUDIO_URL, 3000); } catch (e) { up = false; }
+    studioCheck = { at: Date.now(), up };
+    return up;
+}
+
+async function geminiChat(messages, model) {
+    const key = process.env.GEMINI_API_KEY;
+    if (!key) throw new Error('Mac Studio not reachable and GEMINI_API_KEY is not set (.env.local or .env)');
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key },
+        body: JSON.stringify({ model, max_tokens: 4096, messages }),
+        signal: AbortSignal.timeout(60000),
+    });
+    const text = await r.text();
+    if (!r.ok) throw new Error('Gemini (' + model + '): ' + text.slice(0, 300));
+    return (JSON.parse(text).choices?.[0]?.message?.content || '').trim();
+}
+
 async function handleLocalAi(req, res, route) {
     const send = (code, obj) => {
         res.writeHead(code, { 'Content-Type': 'application/json' });
@@ -152,7 +180,14 @@ async function handleLocalAi(req, res, route) {
             messages = [{ role: 'system', content: CHESS_SYSTEM_PROMPT }, ...messages];
         }
         const t0 = Date.now();
-        const content = await ollamaChat(messages);
+        let content;
+        if (route === '/api/chat' && !(await studioReachable())) {
+            const model = typeof body.model === 'string' && body.model.indexOf('gemini') === 0 ? body.model : 'gemini-3.5-flash-lite';
+            console.log('Mac Studio not reachable: using Gemini ' + model);
+            content = await geminiChat(messages, model);
+        } else {
+            content = await ollamaChat(messages);
+        }
         console.log(`${route} answered in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
         send(200, route === '/api/rag-chess' ? { content, query: body.query || '' } : { content });
     } catch (e) {
