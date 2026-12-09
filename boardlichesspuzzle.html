@@ -68,6 +68,26 @@
             border: 4px solid transparent;
         }
         body.signals-off #commentSlot { visibility: hidden; }
+        body.signals-off #editCommentBtn, body.signals-off #commentEditBox { display: none !important; }
+        #commentEditBox { display: none; margin: 0 auto 10px; }
+        #commentEditBox.editing { display: block; }
+        #commentEditor {
+            display: block;
+            box-sizing: border-box;
+            width: 100%;
+            height: 72px;
+            padding: 8px 10px;
+            resize: vertical;
+            background: #16213e;
+            border: 1px solid #5a7bd8;
+            border-radius: 8px;
+            color: #d8d8e8;
+            font: 13px/18px inherit;
+        }
+        #commentEditRow { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: #9a9ab8; }
+        #commentEditLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #slideSpeed { background: #16213e; color: #eee; border: 1px solid #3a3a5a; border-radius: 6px; padding: 8px 6px; font-size: 14px; }
+        #playBtn.playing { background: #2a4a2a; border-color: #4ade80; }
         #commentSlot {
             width: 100%;
             height: 72px;
@@ -402,6 +422,14 @@
             </div>
 
             <div id="commentSlot" aria-live="polite" aria-label="Comment for current move"></div>
+            <div id="commentEditBox">
+                <textarea id="commentEditor" aria-label="Edit comment for current move" placeholder="Type a comment for this move…"></textarea>
+                <div id="commentEditRow">
+                    <span id="commentEditLabel"></span>
+                    <button id="commentSaveBtn" type="button">Save</button>
+                    <button id="commentCancelBtn" type="button">Cancel</button>
+                </div>
+            </div>
 
             <div class="btn-row">
                 <button id="flipBtn">Flip</button>
@@ -409,6 +437,14 @@
                 <button id="prevBtn" disabled>‹ Prev</button>
                 <button id="nextBtn" disabled>Next ›</button>
                 <button id="nextVarBtn" disabled>Var ▶ /</button>
+                <button id="playBtn" type="button" disabled title="Slideshow: step through the game automatically and loop back to the start">▶ Play</button>
+                <select id="slideSpeed" aria-label="Slideshow speed" title="Seconds per move">
+                    <option value="1500">1.5s</option>
+                    <option value="3000" selected>3s</option>
+                    <option value="5000">5s</option>
+                    <option value="8000">8s</option>
+                </select>
+                <button id="editCommentBtn" type="button" disabled title="Write or edit the comment on the highlighted move; it goes into the move list and Copy PGN">✎ Edit comment</button>
                 <button id="toggleSoundBtn" type="button" onclick="toggleChessSound()">Sound On</button>
                 <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()">Signals On</button>
                 <button id="pressureBtn" type="button" onclick="togglePressure()">👁 Pressure</button>
@@ -672,6 +708,9 @@
         let stockfish = null;
         let isReady = false;
         let isAnalyzing = false;
+        let currentMoveLabel = '';
+        let commentEdit = null;   // comment-edit target while the editor is open
+        let slideTimer = null;    // slideshow timeout id
         // Engine lines and evals gathered for AI comments (keyed by FEN).
         window.boardPvMap = {};
         window.boardAiEvalCache = {};
@@ -1285,6 +1324,7 @@
         }
 
         function showCurrentPosition(playSound = false) {
+            if (commentEdit) finishCommentEdit(true);
             window.game = new Chess(getCurrentFen());
             window.board2.position(getCurrentFen());
             renderMoveList();
@@ -1300,25 +1340,69 @@
             }
         }
 
+        // Moves played on the board never delete the loaded game: a move that
+        // leaves the recorded line is stored as a variation on the move it replaces,
+        // and keeps growing as you keep playing (like index.html).
         function handleBoardDrop(source, target) {
-            if (!target || isAnalyzing || activeVariation) return 'snapback';
+            if (!target || isAnalyzing) return 'snapback';
+            stopSlideshow();
             const temp = new Chess(getCurrentFen());
             const move = temp.move({ from: source, to: target, promotion: 'q' });
             if (!move) return 'snapback';
+            const fen = temp.fen();
+
+            const variation = getActiveVariation();
+            if (variation) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                if (variation.positions[step + 1] === fen) {            // the line's own next move
+                    setCurrentVariation(moveIndex, variationIndex, step + 1);
+                } else if (step === variation.moves.length) {           // end of the line: extend it
+                    variation.moves.push(move.san);
+                    variation.marks.push('');
+                    variation.comments.push('');
+                    variation.positions.push(fen);
+                    setCurrentVariation(moveIndex, variationIndex, step + 1);
+                } else {                                                // mid-line deviation: sibling line, original kept
+                    const record = moveRecords[moveIndex];
+                    record.variations.push({
+                        moves: variation.moves.slice(0, step).concat(move.san),
+                        marks: (variation.marks || []).slice(0, step).concat(''),
+                        comments: (variation.comments || []).slice(0, step).concat(''),
+                        positions: variation.positions.slice(0, step + 1).concat(fen),
+                        source: 'user'
+                    });
+                    setCurrentVariation(moveIndex, record.variations.length - 1, step + 1);
+                }
+                return;
+            }
 
             // Replaying the recorded next move keeps the rest of the game and its evals.
-            if (positions[currentIndex + 1] === temp.fen()) {
+            if (positions[currentIndex + 1] === fen) {
                 setCurrentIndex(currentIndex + 1);
                 return;
             }
 
+            const record = moveRecords[currentIndex];
+            if (record) {
+                // Leaving the recorded game: reuse a matching variation or add a new one.
+                record.variations = record.variations || [];
+                let idx = record.variations.findIndex(v => v.positions[1] === fen);
+                if (idx === -1) {
+                    record.variations.push({
+                        moves: [move.san], marks: [''], comments: [''],
+                        positions: [positions[currentIndex], fen], source: 'user'
+                    });
+                    idx = record.variations.length - 1;
+                }
+                setCurrentVariation(currentIndex, idx, 1);
+                return;
+            }
+
+            // End of the game: nothing to lose, so just append the move.
             const isWhite = (currentIndex % 2 === 0) === (window.startTurn === 'w');
             const moveNum = window.startMoveNum + Math.floor((currentIndex + (window.startTurn === 'b' ? 1 : 0)) / 2);
             const label = isWhite ? `${moveNum}.` : `${moveNum}...`;
-
-            positions = positions.slice(0, currentIndex + 1);
-            positions.push(temp.fen());
-            moveRecords = moveRecords.slice(0, currentIndex);
+            positions.push(fen);
             moveRecords.push({ san: move.san, mark: '', comment: '', label, evalWhite: null, swing: null, severity: null, bestMove: null, variations: [] });
             currentIndex++;
             activeVariation = null;
@@ -1438,6 +1522,8 @@
                 : currentIndex >= positions.length - 1);
             document.getElementById('nextVarBtn').disabled = isAnalyzing ||
                 !moveRecords.some(record => record.variations && record.variations.length > 0);
+            if (isAnalyzing) stopSlideshow();
+            document.getElementById('playBtn').disabled = isAnalyzing || moveRecords.length === 0;
             updateGetEvalButton();
         }
 
@@ -1547,7 +1633,112 @@
                 : '';
             slot.textContent = header + (comment ? `\n${comment}` : '');
             slot.scrollTop = 0;
+            currentMoveLabel = label && san ? `${label} ${san}${mark}` : '';
+            const editBtn = document.getElementById('editCommentBtn');
+            editBtn.disabled = isAnalyzing || !getCommentTarget();
+            editBtn.textContent = comment ? '✎ Edit comment' : '✎ Add comment';
         }
+
+        // ========================================================================
+        // COMMENT EDITING — writes into the move's comment, so the move list 💬
+        // and Copy PGN pick it up (same field the AI comments fill)
+        // ========================================================================
+        function getCommentTarget() {
+            const variation = getActiveVariation();
+            if (variation && activeVariation.step > 0) {
+                const i = activeVariation.step - 1;
+                return {
+                    get: () => (variation.comments && variation.comments[i]) || '',
+                    set: text => { if (!variation.comments) variation.comments = []; variation.comments[i] = text; }
+                };
+            }
+            const record = !variation && currentIndex > 0 ? moveRecords[currentIndex - 1] : null;
+            if (!record) return null;
+            return { get: () => record.comment || '', set: text => { record.comment = text; } };
+        }
+
+        function startCommentEdit() {
+            const target = getCommentTarget();
+            if (!target || isAnalyzing) return;
+            stopSlideshow();
+            commentEdit = target;
+            const editor = document.getElementById('commentEditor');
+            editor.value = target.get();
+            document.getElementById('commentEditLabel').textContent =
+                `Comment on ${currentMoveLabel} · ⌘/Ctrl+Enter saves, Esc cancels`;
+            document.getElementById('commentSlot').style.display = 'none';
+            document.getElementById('commentEditBox').classList.add('editing');
+            editor.focus();
+        }
+
+        // save=true writes the text into the move; false discards it.
+        function finishCommentEdit(save) {
+            if (!commentEdit) return;
+            const target = commentEdit;
+            commentEdit = null;
+            if (save) {
+                // Braces would end the PGN {comment} early.
+                target.set(document.getElementById('commentEditor').value.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim());
+            }
+            document.getElementById('commentEditBox').classList.remove('editing');
+            document.getElementById('commentSlot').style.display = '';
+            if (save) { renderMoveList(); keepCurrentMoveVisible(); }
+            updateCommentSlot();
+        }
+
+        document.getElementById('editCommentBtn').addEventListener('click', startCommentEdit);
+        document.getElementById('commentSaveBtn').addEventListener('click', () => finishCommentEdit(true));
+        document.getElementById('commentCancelBtn').addEventListener('click', () => finishCommentEdit(false));
+        document.getElementById('commentEditor').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); finishCommentEdit(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); finishCommentEdit(false); }
+        });
+
+        // ========================================================================
+        // SLIDESHOW — steps forward on a timer and loops back to the start
+        // ========================================================================
+        function slideDelay() {
+            return parseInt(document.getElementById('slideSpeed').value, 10) || 3000;
+        }
+
+        function slideTick() {
+            slideTimer = null;
+            if (isAnalyzing || moveRecords.length === 0) { stopSlideshow(); return; }
+            const variation = getActiveVariation();
+            if (variation) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                if (step < variation.positions.length - 1) setCurrentVariation(moveIndex, variationIndex, step + 1);
+                else setCurrentIndex(moveIndex + 1); // back to the main line, then carry on
+            } else if (currentIndex < positions.length - 1) {
+                setCurrentIndex(currentIndex + 1);
+            } else {
+                setCurrentIndex(0, false); // loop
+            }
+            slideTimer = setTimeout(slideTick, slideDelay());
+        }
+
+        function startSlideshow() {
+            if (slideTimer || isAnalyzing || moveRecords.length === 0) return;
+            if (commentEdit) finishCommentEdit(true);
+            const btn = document.getElementById('playBtn');
+            btn.textContent = '⏸ Pause';
+            btn.classList.add('playing');
+            slideTimer = setTimeout(slideTick, slideDelay());
+        }
+
+        function stopSlideshow() {
+            if (slideTimer) { clearTimeout(slideTimer); slideTimer = null; }
+            const btn = document.getElementById('playBtn');
+            btn.textContent = '▶ Play';
+            btn.classList.remove('playing');
+        }
+
+        document.getElementById('playBtn').addEventListener('click', () => {
+            if (slideTimer) stopSlideshow(); else startSlideshow();
+        });
+        document.getElementById('slideSpeed').addEventListener('change', () => {
+            if (slideTimer) { clearTimeout(slideTimer); slideTimer = setTimeout(slideTick, slideDelay()); }
+        });
 
         function renderMoveList() {
             const list = document.getElementById('moveList');
@@ -1562,7 +1753,7 @@
                 const variations = (m.variations || []).map((variation, variationIndex) => {
                     const isCurrent = activeVariation && activeVariation.moveIndex === i &&
                         activeVariation.variationIndex === variationIndex;
-                    const source = variation.source === 'pgn' ? 'PGN variation' : 'Stockfish best line';
+                    const source = variation.source === 'pgn' ? 'PGN variation' : variation.source === 'user' ? 'Your line' : 'Stockfish best line';
                     return `<button type="button" class="variation-line${isCurrent ? ' current' : ''}" ` +
                         `data-move="${i}" data-variation="${variationIndex}" title="${source}">↳ ${formatVariationLabel(variation)}</button>`;
                 }).join('');
