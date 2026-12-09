@@ -437,7 +437,7 @@
                 <button id="prevBtn" disabled>‹ Prev</button>
                 <button id="nextBtn" disabled>Next ›</button>
                 <button id="nextVarBtn" disabled>Var ▶ /</button>
-                <button id="playBtn" type="button" disabled title="Slideshow: step through the game automatically and loop back to the start">▶ Play</button>
+                <button id="playBtn" type="button" disabled title="Slideshow: step through the game automatically (pauses longer on moves with comments) and loop back to the start">▶ Play</button>
                 <select id="slideSpeed" aria-label="Slideshow speed" title="Seconds per move">
                     <option value="1500">1.5s</option>
                     <option value="3000" selected>3s</option>
@@ -1338,6 +1338,10 @@
                 const san = getCurrentMoveSan();
                 if (san) playMoveSound(san);
             }
+            if (slideTimer) {
+                if (moveRecords.length === 0 || isAnalyzing) stopSlideshow();
+                else { clearTimeout(slideTimer); slideTimer = setTimeout(slideTick, slideDelay()); }
+            }
         }
 
         // Moves played on the board never delete the loaded game: a move that
@@ -1697,8 +1701,21 @@
         // ========================================================================
         // SLIDESHOW — steps forward on a timer and loops back to the start
         // ========================================================================
+        function currentSlideComment() {
+            if (document.body.classList.contains('signals-off')) return '';
+            const target = getCommentTarget();
+            return target ? lnCleanComment(target.get()) : '';
+        }
+
         function slideDelay() {
-            return parseInt(document.getElementById('slideSpeed').value, 10) || 3000;
+            const base = parseInt(document.getElementById('slideSpeed').value, 10) || 3000;
+            const comment = currentSlideComment();
+            if (!comment) return base;
+            const words = comment.split(/\s+/).filter(Boolean).length;
+            const readUnits = Math.max(words, Math.ceil(comment.length / 6));
+            // Give extra reading + board-checking time on commented moves (capped at +15s).
+            const extra = Math.min(15000, 2500 + readUnits * 350);
+            return base + extra;
         }
 
         function slideTick() {
@@ -2537,6 +2554,8 @@
                 if (label) parts.push(label);
                 parts.push(san + (mark || ''));
                 let text = comment || '';
+                // Evals loaded with the PGN live inside the comment text; drop them too when not wanted
+                if (!includeEvals) text = text.replace(/\[%\s*(?:eval|clk)[^\]]*\]/g, '').replace(/\s+/g, ' ').trim();
                 if (includeEvals && cp !== null && cp !== undefined) {
                     const tag = fmtEval(cp);
                     text = text ? text + ' ' + tag : tag;
@@ -3007,7 +3026,7 @@
             if (!moveRecords.length) return getCurrentFen();
             var start = positions[0];
             var header = start === new Chess().fen() ? '' : '[SetUp "1"]\n[FEN "' + start + '"]\n\n';
-            return header + boardPgnWithEvals();
+            return header + boardPgnWithEvals(false);
         }
 
         function gdrivePickerUseCurrentBoard() {
