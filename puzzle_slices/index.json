@@ -1,0 +1,7 @@
+{"bands":[
+{"lo":0,"hi":1000,"file":"band0.json"},
+{"lo":1000,"hi":1400,"file":"band1.json"},
+{"lo":1400,"hi":1800,"file":"band2.json"},
+{"lo":1800,"hi":2200,"file":"band3.json"},
+{"lo":2200,"hi":10000,"file":"band4.json"}
+]}

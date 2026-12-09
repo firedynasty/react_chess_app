@@ -248,6 +248,42 @@
             font-size: 13px;
             resize: vertical;
         }
+        #puzzleAdvice {
+            margin: 12px 0;
+            padding: 12px 14px;
+            background: #16213e;
+            border: 1px solid #2a3a6a;
+            border-radius: 8px;
+            font-size: 13px;
+            line-height: 1.5;
+        }
+        #puzzleAdvice[hidden] { display: none; }
+        .pz-head { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+        .pz-head b { color: #ffd700; font-size: 15px; }
+        .pz-head label { color: #9eabbc; font-size: 12px; display: inline-flex; align-items: center; gap: 4px; }
+        .pz-head select, .pz-head input {
+            background: #0f0f1e; color: #eee; border: 1px solid #2a2a4a; border-radius: 4px; padding: 3px 6px; font-size: 12px;
+        }
+        .pz-head input { width: 64px; }
+        .pz-head button { padding: 4px 10px; font-size: 12px; }
+        .pz-summary { margin: 10px 0 6px; color: #e6e6f0; font-size: 14px; }
+        .pz-summary strong { color: #00d4ff; }
+        .pz-themes { list-style: none; margin: 6px 0; padding: 0; }
+        .pz-themes li { padding: 3px 0; color: #c8c8d8; }
+        .pz-themes a { color: #00d4ff; font-weight: bold; text-decoration: none; }
+        .pz-themes a:hover { text-decoration: underline; }
+        .pz-count { color: #ffd700; font-weight: bold; }
+        .pz-moves { margin-top: 8px; border-top: 1px solid #2a3a6a; padding-top: 6px; }
+        .pz-move { padding: 3px 4px; border-radius: 4px; cursor: pointer; color: #c8c8d8; }
+        .pz-move:hover { background: rgba(0, 212, 255, 0.1); }
+        .pz-move .sev-b { color: #ff6b6b; font-weight: bold; }
+        .pz-move .sev-m { color: #ffa94d; font-weight: bold; }
+        .pz-list { margin-top: 8px; border-top: 1px solid #2a3a6a; padding-top: 6px; }
+        .pz-puzzle { padding: 2px 4px; color: #c8c8d8; font-size: 12px; }
+        .pz-puzzle a { color: #00d4ff; font-weight: bold; text-decoration: none; }
+        .pz-puzzle a:hover { text-decoration: underline; }
+        .pz-puzzle .pz-rt { color: #ffd700; font-weight: bold; display: inline-block; min-width: 38px; }
+        .pz-note { color: #888; font-size: 12px; margin-top: 6px; }
         #progress {
             margin: 10px 0;
             display: none;
@@ -495,6 +531,31 @@
     <div id="progress">
         <div id="progressBar"><div id="progressFill"></div></div>
         <span id="progressText"></span>
+    </div>
+
+    <!-- Puzzle prescription: appears after Analyze Game, says which puzzles to do -->
+    <div id="puzzleAdvice" hidden>
+        <div class="pz-head">
+            <b>🎯 Which puzzles to do</b>
+            <label>Mistakes by
+                <select id="pzSide" onchange="renderPuzzleAdvice()">
+                    <option value="both">both sides</option>
+                    <option value="w">White</option>
+                    <option value="b">Black</option>
+                </select>
+            </label>
+            <label title="Your Lichess puzzle rating. Left blank, the game's Elo header is used when one side is selected.">Puzzle rating
+                <input id="pzRating" type="number" min="400" max="3300" step="50" placeholder="auto" onchange="renderPuzzleAdvice()">
+            </label>
+            <button type="button" onclick="copyPuzzleAdvice('text', this)" title="Copy the themes, phase and rating range as plain text">Copy filter</button>
+            <button type="button" onclick="copyPuzzleAdvice('url', this)" title="Copy the /puzzles URL for the local puzzle server">Copy URL</button>
+            <label title="Which bundled puzzle file to draw from. Auto picks the file(s) covering the rating range.">Slice
+                <select id="pzBand"><option value="auto">Auto (matches rating)</option></select>
+            </label>
+            <button type="button" id="pzFetchBtn" onclick="fetchPrescribedPuzzles(this)" title="Pick 10 matching puzzles from the bundled puzzle_slices/ files (no server needed)">Get puzzles</button>
+        </div>
+        <div id="pzBody"></div>
+        <div id="pzPuzzles"></div>
     </div>
 
     <div id="gdrive-picker-modal" class="gdrive-picker-overlay" role="dialog" aria-modal="true" aria-labelledby="gdrive-picker-title" onclick="if(event.target===this)gdriveClosePicker()">
@@ -2162,6 +2223,7 @@
                 return;
             }
             try {
+                hidePuzzleAdvice();
                 applyPgnStringToBoard(pgn);
                 setStatus('ready', `Loaded ${moveRecords.length} move${moveRecords.length === 1 ? '' : 's'} — no engine analysis`);
             } catch (error) {
@@ -2866,6 +2928,7 @@
             isAnalyzing = true;
             setAnalysisControlsLocked(true);
             setProgress(0, 'Preparing…');
+            hidePuzzleAdvice();
             document.getElementById('moveList').innerHTML = '<p class="hint">Analyzing…</p>';
             setStatus('working', 'Analyzing main line…');
 
@@ -2959,6 +3022,9 @@
                 setProgress(1, `Analysis complete — ${moves.length} move${moves.length === 1 ? '' : 's'}, ` +
                     `${addedVariations} variation${addedVariations === 1 ? '' : 's'} added`);
                 setStatus('ready', 'Analysis complete');
+                window.pzAnalyzed = true;
+                pzAutoSide();
+                renderPuzzleAdvice();
             } catch (e) {
                 positions = [new Chess().fen()];
                 startEvalWhite = null;
@@ -2976,6 +3042,409 @@
                 setAnalysisControlsLocked(false);
             }
         }
+
+
+        // ========================================================================
+        // PUZZLE PRESCRIPTION
+        // After Analyze Game: turn the flagged moves into Lichess puzzle themes, a
+        // phase and a rating range, to pull from the Lichess/chess-puzzles dataset
+        // (Hugging Face). Everything is read off stored evals/PVs and chess.js: no
+        // extra engine calls, so it is instant and changes only when you change
+        // the side or rating.
+        // ========================================================================
+
+        const PZ_VAL = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 100 };
+        const PZ_NAME = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+        const PZ_ENDGAME_THEME = { pawn: 'pawnEndgame', rook: 'rookEndgame', bishop: 'bishopEndgame',
+            knight: 'knightEndgame', queen: 'queenEndgame', queenRook: 'queenRookEndgame' };
+        let pzLast = null;   // what Copy filter copies
+
+        function pzEsc(s) {
+            return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+        }
+
+        // opening / middlegame / endgame (+ endgame type when the pieces left are all one kind)
+        function pzPhase(fen) {
+            const parts = fen.split(' ');
+            const full = parseInt(parts[5], 10) || 1;
+            const n = { n: 0, b: 0, r: 0, q: 0 };
+            let nonPawn = 0;
+            for (const ch of parts[0]) {
+                const t = ch.toLowerCase();
+                if (n[t] !== undefined) { n[t]++; nonPawn += PZ_VAL[t]; }
+            }
+            let phase = 'middlegame', type = null;
+            if ((n.q === 0 && nonPawn <= 26) || nonPawn <= 14) {
+                phase = 'endgame';
+                const minors = n.n + n.b;
+                if (nonPawn === 0) type = 'pawn';
+                else if (n.q === 0 && minors === 0) type = 'rook';
+                else if (n.q === 0 && n.r === 0 && n.n === 0) type = 'bishop';
+                else if (n.q === 0 && n.r === 0 && n.b === 0) type = 'knight';
+                else if (n.r === 0 && minors === 0) type = 'queen';
+                else if (minors === 0) type = 'queenRook';
+            } else if (full <= 12) {
+                phase = 'opening';
+            }
+            return { phase, type };
+        }
+
+        // Play out an engine line (UCI) from fen: the verbose moves, the FEN after each, and the final board.
+        function pzReplay(fen, uci, max) {
+            const g = new Chess(fen), moves = [], fens = [];
+            for (const u of (uci || []).slice(0, max)) {
+                if (!u || u.length < 4) break;
+                let mv = null;
+                try { mv = g.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u.length > 4 ? u[4] : undefined }); } catch (e) { break; }
+                if (!mv) break;
+                moves.push(mv);
+                fens.push(g.fen());
+            }
+            return { g, moves, fens };
+        }
+
+        // Named mate shape of a finished line, or null
+        function pzMatePattern(g, last) {
+            const loser = last.color === 'w' ? 'b' : 'w';
+            const k = kingSquare(g.fen(), loser);
+            if (!k) return null;
+            const back = loser === 'w' ? '1' : '8';
+            if ((last.piece === 'q' || last.piece === 'r') && k[1] === back && last.to[1] === back) return 'backRankMate';
+            if (last.piece === 'n') {
+                const f = k.charCodeAt(0) - 97, r = parseInt(k[1], 10);
+                let boxed = true;
+                for (let df = -1; df <= 1 && boxed; df++) for (let dr = -1; dr <= 1; dr++) {
+                    if (!df && !dr) continue;
+                    const nf = f + df, nr = r + dr;
+                    if (nf < 0 || nf > 7 || nr < 1 || nr > 8) continue;
+                    const p = g.get('abcdefgh'[nf] + nr);
+                    if (!p || p.color !== loser) { boxed = false; break; }
+                }
+                if (boxed) return 'smotheredMate';
+            }
+            return null;
+        }
+
+        function pzMateThemes(n) { return n >= 1 && n <= 5 ? ['mateIn' + n] : ['mate']; }
+
+        // What the mover had and missed: themes read off the engine's best line from the position before
+        function pzMissed(i) {
+            const before = positions[i], me = before.split(' ')[1], opp = me === 'w' ? 'b' : 'w';
+            const pv = (window.boardPvMap || {})[before];
+            if (!pv || !pv.length) return null;
+            let rp;
+            try { rp = pzReplay(before, pv, 12); } catch (e) { return null; }
+            if (!rp.moves.length) return null;
+            const first = rp.moves[0];
+            const cp = i === 0 ? startEvalWhite : moveRecords[i - 1].evalWhite;
+            const mover = (cp === null || cp === undefined) ? null : (me === 'w' ? cp : -cp);
+            const out = { themes: [], text: '', outcome: null };
+
+            if (mover !== null) out.outcome = mover >= 600 ? 'crushing' : mover >= 200 ? 'advantage' : 'equality';
+
+            if (mover !== null && mover >= 9000) {
+                const n = 10000 - mover;
+                out.themes.push(...pzMateThemes(n));
+                if (rp.g.in_checkmate()) {
+                    const p = pzMatePattern(rp.g, rp.moves[rp.moves.length - 1]);
+                    if (p) out.themes.push(p);
+                }
+                out.text = 'missed a mate in ' + n + ' (' + first.san + ')';
+                return out;
+            }
+            if (first.captured && PZ_VAL[first.captured] >= 3 && !attackersOf(before, first.to, opp).length) {
+                out.themes.push('hangingPiece');
+                out.text = 'missed a free ' + PZ_NAME[first.captured] + ' on ' + first.to + ' (' + first.san + ')';
+            }
+            const hits = targetsOf(rp.fens[0], first.to, opp).filter(t => t.piece && PZ_VAL[t.piece] >= 3);
+            if (hits.length >= 2) {
+                out.themes.push('fork');
+                out.text = 'missed a fork (' + first.san + ' hits ' + hits.map(h => 'the ' + PZ_NAME[h.piece] + ' on ' + h.square).join(' and ') + ')';
+            }
+            if (first.promotion) {
+                out.themes.push('promotion');
+                out.text = out.text || 'missed a promotion (' + first.san + ')';
+            }
+            if (!out.themes.length && !first.captured && first.san.indexOf('+') === -1) {
+                out.themes.push('quietMove');
+                out.text = 'missed a quiet move (' + first.san + ')';
+            }
+            return out;
+        }
+
+        // What the move let the opponent do: mate, or the hanging-piece / fork tags from What went wrong
+        function pzAllowed(i) {
+            const after = positions[i + 1], me = positions[i].split(' ')[1];
+            const cp = moveRecords[i].evalWhite;
+            const out = { themes: [], text: '' };
+            if (cp === null || cp === undefined) return out;
+            const mover = me === 'w' ? cp : -cp;
+            const pv = (window.boardPvMap || {})[after];
+            if (mover <= -9000) {
+                const n = 10000 - Math.abs(mover);
+                out.themes.push(...pzMateThemes(n));
+                try {
+                    const rp = pzReplay(after, pv, 12);
+                    if (rp.moves.length && rp.g.in_checkmate()) {
+                        const p = pzMatePattern(rp.g, rp.moves[rp.moves.length - 1]);
+                        if (p) out.themes.push(p);
+                    }
+                } catch (e) { }
+                out.text = 'allowed a mate in ' + n;
+                return out;
+            }
+            if (pv && pv.length) {
+                tagMistake(after, uciLineToSan(after, pv, 6), me).forEach(t => {
+                    if (t.tag === 'hanging piece') out.themes.push('hangingPiece');
+                    else if (t.tag === 'fork') out.themes.push('fork');
+                    out.text += (out.text ? ' ' : '') + t.text.replace(/^Your /, 'your ');
+                });
+            }
+            return out;
+        }
+
+        function pzHeader(name) {
+            const m = (document.getElementById('pgnInput').value || '').match(new RegExp('\\[' + name + '\\s+"([^"]*)"\\]'));
+            return m ? m[1] : '';
+        }
+
+        // Whose mistakes to read: the Chess.com username when it matches a PGN player, else both sides
+        function pzAutoSide() {
+            const user = (document.getElementById('chesscom-username').value || '').trim().toLowerCase();
+            const sel = document.getElementById('pzSide');
+            sel.value = 'both';
+            if (!user) return;
+            if (pzHeader('White').toLowerCase() === user) sel.value = 'w';
+            else if (pzHeader('Black').toLowerCase() === user) sel.value = 'b';
+        }
+
+        function pzRatingRange(side) {
+            let r = parseInt(document.getElementById('pzRating').value, 10), from = 'your puzzle rating';
+            if (!r && side !== 'both') {
+                r = parseInt(pzHeader(side === 'w' ? 'WhiteElo' : 'BlackElo'), 10);
+                from = 'the game Elo';
+            }
+            if (!r) return null;
+            const round = x => Math.max(400, Math.round(x / 50) * 50);
+            // a notch under the rating: drill the pattern, not the difficulty
+            return { lo: round(r - 150), hi: round(r + 50), from, r };
+        }
+
+        function hidePuzzleAdvice() {
+            const box = document.getElementById('puzzleAdvice');
+            if (box) box.hidden = true;
+            window.pzAnalyzed = false;
+            pzLast = null;
+        }
+
+        function renderPuzzleAdvice() {
+            const box = document.getElementById('puzzleAdvice'), body = document.getElementById('pzBody');
+            if (!box || !moveRecords.length || !window.pzAnalyzed) { hidePuzzleAdvice(); return; }
+            const side = document.getElementById('pzSide').value;
+            const themes = new Map();   // theme -> { w, moves: Set of indices }
+            const phases = {}, endTypes = {}, outcomes = {};
+            const rows = [];
+            let blunders = 0, mistakes = 0;
+            const add = (t, w, i) => {
+                const e = themes.get(t) || { w: 0, moves: new Set() };
+                e.w += w; e.moves.add(i); themes.set(t, e);
+            };
+
+            moveRecords.forEach((r, i) => {
+                if (!r.severity) return;
+                const me = positions[i].split(' ')[1];
+                if (side !== 'both' && me !== side) return;
+                const w = r.severity === 'BLUNDER' ? 2 : 1;
+                if (w === 2) blunders++; else mistakes++;
+                let missed = null, allowed = null;
+                try { missed = pzMissed(i); } catch (e) { }
+                try { allowed = pzAllowed(i); } catch (e) { }
+                [missed, allowed].forEach(x => x && x.themes.forEach(t => add(t, w, i)));
+                const ph = pzPhase(positions[i]);
+                phases[ph.phase] = (phases[ph.phase] || 0) + w;
+                if (ph.type) endTypes[ph.type] = (endTypes[ph.type] || 0) + w;
+                if (missed && missed.outcome && missed.themes.length) outcomes[missed.outcome] = (outcomes[missed.outcome] || 0) + w;
+                const notes = [missed && missed.text, allowed && allowed.text].filter(Boolean);
+                rows.push({ i, r, notes, ph: ph.phase });
+            });
+
+            box.hidden = false;
+            document.getElementById('pzPuzzles').innerHTML = '';
+            if (!rows.length) {
+                body.innerHTML = '<div class="pz-summary">No blunders or mistakes' + (side === 'both' ? '' : ' by ' + (side === 'w' ? 'White' : 'Black')) +
+                    ' in this game, so there is nothing to prescribe. Any mixed puzzles at your rating will do.</div>';
+                pzLast = null;
+                return;
+            }
+
+            const top = (obj) => Object.keys(obj).sort((a, b) => obj[b] - obj[a])[0] || null;
+            const phase = top(phases);
+            const endType = phase === 'endgame' ? top(endTypes) : null;
+            const ranked = Array.from(themes.entries()).sort((a, b) => b[1].w - a[1].w || b[1].moves.size - a[1].moves.size).slice(0, 4);
+            const tactical = ranked.map(([t]) => t);
+            if (endType) tactical.push(PZ_ENDGAME_THEME[endType]);
+            const outcome = top(outcomes);
+            const range = pzRatingRange(side);
+            const rangeText = range ? range.lo + '–' + range.hi : null;
+
+            const sevText = (blunders ? blunders + ' blunder' + (blunders > 1 ? 's' : '') : '') +
+                (blunders && mistakes ? ' and ' : '') + (mistakes ? mistakes + ' mistake' + (mistakes > 1 ? 's' : '') : '');
+            let summary;
+            if (ranked.length) {
+                summary = 'You had ' + sevText + '. Start with <strong>' + pzEsc(ranked[0][0]) + '</strong>' +
+                    (ranked[1] ? ', then <strong>' + pzEsc(ranked[1][0]) + '</strong>' : '') +
+                    ' puzzles, ' + pzEsc(phase) + (endType ? ' (' + endType + ' endgames)' : '') + ' positions' +
+                    (rangeText ? ', rated <strong>' + rangeText + '</strong>' : '') + '.';
+            } else {
+                summary = 'You had ' + sevText + ', but none read as a clear tactical pattern: they look positional. Tactics puzzles are not the best fix; do a mixed set of <strong>' +
+                    pzEsc(phase) + '</strong> puzzles' + (rangeText ? ' rated <strong>' + rangeText + '</strong>' : '') + ' and study the flagged positions below.';
+            }
+
+            let html = '<div class="pz-summary">' + summary + '</div>';
+            if (!rangeText) html += '<div class="pz-note">Enter your puzzle rating (or pick one side that has an Elo header) to get a rating range.</div>';
+            else if (range.from === 'the game Elo') html += '<div class="pz-note">Range from the game Elo (' + range.r + '): your puzzle rating is usually a bit different, so type it in above if you know it.</div>';
+            if (ranked.length) {
+                html += '<ul class="pz-themes">' + ranked.map(([t, e]) =>
+                    '<li><a href="https://lichess.org/training/' + encodeURIComponent(t) + '" target="_blank" rel="noopener">' + pzEsc(t) + '</a> ' +
+                    '<span class="pz-count">×' + e.moves.size + '</span> in ' +
+                    Array.from(e.moves).sort((a, b) => a - b).map(i => pzEsc(moveRecords[i].label + moveRecords[i].san)).join(', ') + '</li>').join('') + '</ul>';
+            }
+            html += '<div class="pz-note">Phase: ' + Object.keys(phases).sort((a, b) => phases[b] - phases[a]).map(p => p + ' ' + phases[p]).join(', ') +
+                (outcome && ranked.length ? ' · outcome of the missed tactics: ' + outcome : '') + ' (blunder counts 2, mistake 1)</div>';
+            html += '<div class="pz-moves">' + rows.map(x =>
+                '<div class="pz-move" onclick="setCurrentIndex(' + (x.i + 1) + ')">' +
+                '<span class="' + (x.r.severity === 'BLUNDER' ? 'sev-b' : 'sev-m') + '">' + (x.r.severity === 'BLUNDER' ? 'Blunder' : 'Mistake') + '</span> ' +
+                pzEsc(x.r.label + ' ' + x.r.san) + (x.r.bestMove ? ' (best ' + pzEsc(x.r.bestMove) + ')' : '') +
+                (x.notes.length ? ': ' + pzEsc(x.notes.join('; ')) : '') + '</div>').join('') + '</div>';
+            body.innerHTML = html;
+
+            // phase is a required tag, the tactical themes are any-of; mate in N is already a theme of its own
+            pzLast = { themes: tactical, phase, range, white: pzHeader('White'), black: pzHeader('Black'), side };
+        }
+
+        // Local puzzle server (puzzle_server.py, Lichess/chess-puzzles): any = themes, all = phase
+        const PZ_SERVER = 'http://127.0.0.1:5050';
+        function pzPuzzleUrl(p, limit) {
+            const qs = [];
+            if (p.themes.length) qs.push('any=' + p.themes.join(','));
+            qs.push('all=' + p.phase);
+            if (p.range) qs.push('min_rating=' + p.range.lo, 'max_rating=' + p.range.hi);
+            qs.push('limit=' + limit);
+            return PZ_SERVER + '/puzzles?' + qs.join('&');
+        }
+
+        // Bundled slices (puzzle_slices/bandN.json, built by build_puzzle_slices.py): no server needed.
+        // Row: [id, fen, moves, rating, [theme indexes]]; themes are named once per file.
+        const PZ_SLICE_DIR = 'puzzle_slices/';
+        let pzBands = null;
+        const pzBandCache = new Map();
+
+        function pzBandLabel(b) { return b.hi >= 10000 ? b.lo + '+' : b.lo + '–' + (b.hi - 1); }
+
+        async function pzLoadIndex() {
+            if (pzBands) return pzBands;
+            const r = await fetch(PZ_SLICE_DIR + 'index.json');
+            if (!r.ok) throw new Error(PZ_SLICE_DIR + 'index.json not found (HTTP ' + r.status + ')');
+            pzBands = (await r.json()).bands;
+            const sel = document.getElementById('pzBand');
+            if (sel.options.length === 1) pzBands.forEach((b, i) => {
+                const o = document.createElement('option');
+                o.value = String(i); o.textContent = pzBandLabel(b);
+                sel.appendChild(o);
+            });
+            return pzBands;
+        }
+
+        async function pzLoadBand(i) {
+            if (!pzBandCache.has(i)) {
+                const r = await fetch(PZ_SLICE_DIR + pzBands[i].file);
+                if (!r.ok) throw new Error(pzBands[i].file + ' not found (HTTP ' + r.status + ')');
+                pzBandCache.set(i, await r.json());
+            }
+            return pzBandCache.get(i);
+        }
+
+        async function fetchPrescribedPuzzles(btn) {
+            const out = document.getElementById('pzPuzzles');
+            if (!pzLast) { showToast('Run Analyze Game first'); return; }
+            const p = pzLast;
+            if (btn) btn.disabled = true;
+            try {
+                const bands = await pzLoadIndex();
+                const sel = document.getElementById('pzBand').value;
+                const auto = sel === 'auto';
+                let use;
+                if (!auto) use = [parseInt(sel, 10)];
+                else if (p.range) use = bands.map((b, i) => i).filter(i => bands[i].lo <= p.range.hi && bands[i].hi > p.range.lo);
+                else { out.innerHTML = '<div class="pz-note">Enter your puzzle rating above, or choose a slice, so I know which file to draw from.</div>'; return; }
+                if (!use.length) {
+                    out.innerHTML = '<div class="pz-note">No bundled slice covers ' + p.range.lo + '–' + p.range.hi + ' yet (built: ' +
+                        bands.map(pzBandLabel).join(', ') + '). Pick a slice from the menu.</div>';
+                    return;
+                }
+                out.innerHTML = '<div class="pz-note">Loading ' + use.length + ' file' + (use.length > 1 ? 's' : '') + ' (about 10 MB each, cached after the first time)…</div>';
+                const pool = [];
+                for (const i of use) {
+                    const d = await pzLoadBand(i);
+                    for (const row of d.puzzles) {
+                        if (auto && p.range && (row[3] < p.range.lo || row[3] > p.range.hi)) continue;
+                        pool.push({ row, names: row[4].map(k => d.themes[k]) });
+                    }
+                }
+                const anyOf = p.themes.length ? new Set(p.themes) : null;
+                const match = (z, withPhase) => (!anyOf || z.names.some(t => anyOf.has(t))) && (!withPhase || z.names.indexOf(p.phase) !== -1);
+                let hits = pool.filter(z => match(z, true)), note = '';
+                if (!hits.length) {
+                    hits = pool.filter(z => match(z, false));
+                    if (hits.length) note = 'No ' + p.phase + ' puzzles with those themes in this range, so the phase was dropped. ';
+                }
+                if (!hits.length) {
+                    out.innerHTML = '<div class="pz-note">No puzzles match ' + pzEsc(p.themes.join(', ')) + ' in this slice. Try another slice or widen the rating.</div>';
+                    return;
+                }
+                for (let i = hits.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [hits[i], hits[j]] = [hits[j], hits[i]]; }
+                const dull = { master: 1, short: 1, long: 1, oneMove: 1, veryLong: 1 };
+                out.innerHTML = '<div class="pz-list"><div class="pz-note">' + pzEsc(note) + '10 of ' + hits.length.toLocaleString() + ' matches in the bundled sample. Press Get puzzles again for a new set.</div>' +
+                    hits.slice(0, 10).map(z => '<div class="pz-puzzle"><span class="pz-rt">' + z.row[3] + '</span> ' +
+                        '<a href="https://lichess.org/training/' + pzEsc(z.row[0]) + '" target="_blank" rel="noopener">' + pzEsc(z.row[0]) + '</a> ' +
+                        pzEsc(z.names.filter(t => !dull[t]).join(', ')) + '</div>').join('') + '</div>';
+            } catch (e) {
+                out.innerHTML = '<div class="pz-note">Could not load the puzzle slices (' + pzEsc(e.message) + '). They are served from ' + PZ_SLICE_DIR + ' by <code>npm start</code>; opening the file directly will not work.</div>';
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        }
+
+        function copyPuzzleAdvice(kind, btn) {
+            if (!pzLast) { showToast('Run Analyze Game first'); return; }
+            const p = pzLast;
+            let text;
+            if (kind === 'url') {
+                text = pzPuzzleUrl(p, 20);
+            } else {
+                text = 'Puzzle prescription' + (p.white || p.black ? ' (' + p.white + ' vs ' + p.black + ')' : '') + '\n' +
+                    'Themes (any of): ' + (p.themes.join(', ') || 'none: mixed set') + '\n' +
+                    'Phase: ' + p.phase + '\n' +
+                    'Rating: ' + (p.range ? p.range.lo + '-' + p.range.hi : 'not set') + '\n' +
+                    (p.themes[0] ? 'Lichess: https://lichess.org/training/' + p.themes[0] : '');
+            }
+            const done = () => {
+                if (btn) { const old = btn.textContent; btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = old; }, 1500); }
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(() => showToast('Copy failed'));
+            else showToast('Copy not available here');
+        }
+
+        (function pzInit() {
+            pzLoadIndex().catch(() => { });
+            try {
+                const saved = localStorage.getItem('pzPuzzleRating');
+                if (saved) document.getElementById('pzRating').value = saved;
+                document.getElementById('pzRating').addEventListener('change', e => {
+                    try { localStorage.setItem('pzPuzzleRating', e.target.value); } catch (x) { }
+                });
+            } catch (e) { }
+        })();
 
 
         // ========================================================================
