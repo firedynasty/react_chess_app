@@ -15939,8 +15939,12 @@ ${contentToAnalyze}`;
             document.getElementById('gdrive-picker-files').hidden = true;
             document.getElementById('gdrive-picker-tools').hidden = true;
             gdrivePickerStatus('Opening ' + saved.fileName + ' — ' + saved.sheetName + '…');
-            var loaded = await gdriveLoadSpreadsheet(saved.fileId, saved.fileName);
+            // Already loaded this session? Reuse it instead of re-exporting the whole workbook from Drive.
+            var loaded = (gdriveWorkbook && gdriveFileId === saved.fileId)
+                ? true
+                : await gdriveLoadSpreadsheet(saved.fileId, saved.fileName);
             if (loaded && gdriveWorkbook && gdriveWorkbook.Sheets[saved.sheetName]) {
+                gdrivePickerBuildSheetList(false, saved.sheetName);
                 gdrivePickerRenderCards(saved.sheetName);
                 return;
             }
@@ -16019,15 +16023,24 @@ ${contentToAnalyze}`;
             document.getElementById('gdrive-picker-title').textContent = 'Choose a sheet';
             document.getElementById('gdrive-picker-back-btn').textContent = 'Back to spreadsheets';
             document.getElementById('gdrive-picker-back-btn').hidden = false;
+            gdrivePickerBuildSheetList(true);
+            gdrivePickerStatus('');
+        }
+
+        // Fill the "Choose a sheet" list from the loaded workbook. Used both when a spreadsheet
+        // is picked and when the picker reopens straight into the last sheet's cards, so that
+        // "Back to sheets" always has this spreadsheet's tabs to show (it used to be empty).
+        function gdrivePickerBuildSheetList(show, activeSheet) {
             var section = document.getElementById('gdrive-picker-sheet-section');
             var sheets = document.getElementById('gdrive-picker-sheets');
             document.getElementById('gdrive-picker-sheet-heading').textContent = 'Sheets in ' + gdriveFileName;
             sheets.replaceChildren();
-            section.hidden = false;
+            section.hidden = !show;
+            if (!gdriveWorkbook) return;
             gdriveWorkbook.SheetNames.forEach(function(sheetName) {
                 var button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'gdrive-picker-sheet';
+                button.className = 'gdrive-picker-sheet' + (sheetName === activeSheet ? ' active' : '');
                 button.textContent = sheetName;
                 button.addEventListener('click', function() {
                     sheets.querySelectorAll('.gdrive-picker-sheet').forEach(function(item) { item.classList.remove('active'); });
@@ -16036,7 +16049,6 @@ ${contentToAnalyze}`;
                 });
                 sheets.appendChild(button);
             });
-            gdrivePickerStatus('');
         }
 
         function gdrivePickerClearSectionsAfterFiles() {

@@ -1696,7 +1696,14 @@
             const header = (comment || hasEval) && label
                 ? `💬 ${label}${san ? ' ' + san + mark : ''}${hasEval ? ' · ' + formatEval(evaluation) : ''}`
                 : '';
-            slot.textContent = header + (comment ? `\n${comment}` : '');
+            // A game/puzzle loaded from Google Sheets: column A (its name) stays on the first line for
+            // every move, followed by the move number + move (and eval); the comment goes below.
+            const cardTitle = window.gdriveCardTitle || '';
+            const moveText = label ? `${label}${san ? ' ' + san + mark : ''}${hasEval ? ' · ' + formatEval(evaluation) : ''}` : '';
+            const firstLine = cardTitle
+                ? [cardTitle, moveText ? (comment ? '💬 ' : '') + moveText : ''].filter(Boolean).join(' · ')
+                : header;
+            slot.textContent = firstLine + (comment ? `\n${comment}` : '');
             slot.scrollTop = 0;
             currentMoveLabel = label && san ? `${label} ${san}${mark}` : '';
             const editBtn = document.getElementById('editCommentBtn');
@@ -2188,6 +2195,7 @@
         }
 
         function applyPgnStringToBoard(pgnString) {
+            window.gdriveCardTitle = '';   // a new game: drop the previous Sheets row's name
             const parsed = parsePgnMainLine(pgnString);
             window.startTurn = parsed.startTurn;
             window.startMoveNum = parsed.startMoveNum;
@@ -3615,8 +3623,12 @@
             document.getElementById('gdrive-picker-files').hidden = true;
             document.getElementById('gdrive-picker-tools').hidden = true;
             gdrivePickerStatus('Opening ' + saved.fileName + ' — ' + saved.sheetName + '…');
-            var loaded = await gdriveLoadSpreadsheet(saved.fileId, saved.fileName);
+            // Already loaded this session? Reuse it instead of re-exporting the whole workbook from Drive.
+            var loaded = (gdriveWorkbook && gdriveFileId === saved.fileId)
+                ? true
+                : await gdriveLoadSpreadsheet(saved.fileId, saved.fileName);
             if (loaded && gdriveWorkbook && gdriveWorkbook.Sheets[saved.sheetName]) {
+                gdrivePickerBuildSheetList(false, saved.sheetName);
                 gdrivePickerRenderCards(saved.sheetName);
                 return;
             }
@@ -3696,15 +3708,24 @@
             document.getElementById('gdrive-picker-title').textContent = 'Choose a sheet';
             document.getElementById('gdrive-picker-back-btn').textContent = 'Back to spreadsheets';
             document.getElementById('gdrive-picker-back-btn').hidden = false;
+            gdrivePickerBuildSheetList(true);
+            gdrivePickerStatus('');
+        }
+
+        // Fill the "Choose a sheet" list from the loaded workbook. Used both when a spreadsheet
+        // is picked and when the picker reopens straight into the last sheet's cards, so that
+        // "Back to sheets" always has this spreadsheet's tabs to show (it used to be empty).
+        function gdrivePickerBuildSheetList(show, activeSheet) {
             var section = document.getElementById('gdrive-picker-sheet-section');
             var sheets = document.getElementById('gdrive-picker-sheets');
             document.getElementById('gdrive-picker-sheet-heading').textContent = 'Sheets in ' + gdriveFileName;
             sheets.replaceChildren();
-            section.hidden = false;
+            section.hidden = !show;
+            if (!gdriveWorkbook) return;
             gdriveWorkbook.SheetNames.forEach(function(sheetName) {
                 var button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'gdrive-picker-sheet';
+                button.className = 'gdrive-picker-sheet' + (sheetName === activeSheet ? ' active' : '');
                 button.textContent = sheetName;
                 button.addEventListener('click', function() {
                     sheets.querySelectorAll('.gdrive-picker-sheet').forEach(function(item) { item.classList.remove('active'); });
@@ -3713,7 +3734,6 @@
                 });
                 sheets.appendChild(button);
             });
-            gdrivePickerStatus('');
         }
 
         function gdrivePickerClearSectionsAfterFiles() {
@@ -3790,6 +3810,7 @@
         }
 
         function loadFenOntoBoard(fen) {
+            window.gdriveCardTitle = '';
             const chess = new Chess();
             if (!chess.load(fen)) throw new Error('Invalid FEN');
             window.game = chess;
@@ -3816,16 +3837,28 @@
             }
             // The two move counters are optional; chess.js needs them, so add them.
             var fenMatch = text.match(/^([rnbqkp1-8\/]+\s+[wb]\s+(?:-|[KQkq]+)\s+(?:-|[a-h][36]))(\s+\d+\s+\d+)?$/i);
+            var fenText = fenMatch ? fenMatch[1] + (fenMatch[2] || ' 0 1') : '';
+            if (!fenText) {
+                // A From Position snippet with no moves ([FEN "..."] only) is just a position, and so is
+                // a lichess.org/analysis/<fen with _> link (the "puzzle" rows): load them as a FEN.
+                var hdrFen = text.match(/\[FEN\s+"([^"]+)"\]/i);
+                var urlFen = text.match(/lichess\.org\/analysis\/(?:fromPosition\/|standard\/)?([rnbqkp1-8\/]+_[wb]_[^?#\s]*)/i);
+                if (hdrFen && !text.replace(/\[[^\]]*\]/g, '').trim()) fenText = hdrFen[1].trim();
+                else if (urlFen) fenText = decodeURIComponent(urlFen[1]).replace(/_/g, ' ').trim();
+                if (fenText && fenText.split(/\s+/).length === 4) fenText += ' 0 1';
+            }
             try {
                 if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(function() {});
-                if (fenMatch) {
-                    loadFenOntoBoard(fenMatch[1] + (fenMatch[2] || ' 0 1'));
+                if (fenText) {
+                    loadFenOntoBoard(fenText);
                     document.getElementById('pgnInput').value = '';   // don't leave the previous game there
                 } else {
                     document.getElementById('pgnInput').value = text;
                     applyPgnStringToBoard(text);
                     setStatus('ready', 'Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
                 }
+                window.gdriveCardTitle = String(record.name || '').trim();
+                updateCommentSlot();
                 gdriveSetStatus('Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
                 gdrivePickerStatus('Loaded "' + record.name + '" onto the board.');
                 window.gdriveClosePicker();
