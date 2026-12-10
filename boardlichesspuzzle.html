@@ -119,6 +119,11 @@
             font-size: 14px;
             cursor: pointer;
         }
+        /* the end of the button row: compact so Sound / Sig / Pres / Lichess / Row fit on one line */
+        #toggleSoundBtn, #toggleBorderBtn, #pressureBtn, #pressureSideBtn, #lichessHereBtn, #rowNextBtn {
+            padding: 8px 9px;
+            font-size: 13px;
+        }
         #pressureSideBtn { display: none; }
         body.pressure-on #pressureSideBtn { display: inline-block; }
         #lichessHereBtn {
@@ -472,7 +477,7 @@
                 <button id="resetBtn">Reset</button>
                 <button id="prevBtn" disabled>‹ Prev</button>
                 <button id="nextBtn" disabled>Next ›</button>
-                <button id="nextVarBtn" disabled>Var ▶ /</button>
+                <button id="downVarBtn" type="button" disabled title="Step into the variation under this move, same as the ↓ key. Press again for the next alternative; ↑ comes back out">Var ▼</button>
                 <button id="playBtn" type="button" disabled title="Slideshow: step through the game automatically (pauses longer on moves with comments) and loop back to the start">▶ Play</button>
                 <select id="slideSpeed" aria-label="Slideshow speed" title="Seconds per move">
                     <option value="1500">1.5s</option>
@@ -482,10 +487,11 @@
                 </select>
                 <button id="editCommentBtn" type="button" disabled title="Write or edit the comment on the highlighted move; it goes into the move list and Copy PGN">✎ Edit comment</button>
                 <button id="toggleSoundBtn" type="button" onclick="toggleChessSound()">Sound On</button>
-                <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()">Signals On</button>
-                <button id="pressureBtn" type="button" onclick="togglePressure()">👁 Pressure</button>
+                <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()" title="Signals: the coloured board border and eval bar (on/off)">Sig On</button>
+                <button id="pressureBtn" type="button" onclick="togglePressure()" title="Pressure: show which pieces are attacked / defended">👁 Pres</button>
                 <button id="pressureSideBtn" type="button">Both</button>
-                <button id="lichessHereBtn" type="button" title="Open the highlighted move's position on the Lichess analysis board. The side to move is whatever it really is there — highlight 1...e6 and you get the position after e6 with White to move." onclick="openLichessHere()">↗ Lichess this position</button>
+                <button id="lichessHereBtn" type="button" title="Open the highlighted move's position on the Lichess analysis board. The side to move is whatever it really is there — highlight 1...e6 and you get the position after e6 with White to move." onclick="openLichessHere()">↗ Lichess</button>
+                <button id="rowNextBtn" type="button" onclick="gdriveLoadNextRow()" disabled title="Load the next row down in the Google Sheet you loaded from (same as Next row ▼ in the Sheets toolbar)">Row ▼</button>
             </div>
         </div>
 
@@ -529,6 +535,7 @@
     </div>
 
     <div id="progress">
+        <button id="gnNextRowBtn" type="button" onclick="gdriveLoadNextRow()" disabled title="Load the next row down in the Google Sheet you just loaded from (skips empty rows)" style="background: #0f3460; color: #34a853; border: 1px solid #34a853; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Next row ▼</button>
         <div id="progressBar"><div id="progressFill"></div></div>
         <span id="progressText"></span>
     </div>
@@ -652,7 +659,7 @@
             ['toggleBorderBtn', 'toggleBorderBtnMini'].forEach(id => {
                 const btn = document.getElementById(id);
                 if (!btn) return;
-                btn.textContent = on ? 'Signals On' : 'Signals Off';
+                btn.textContent = on ? 'Sig On' : 'Sig Off';
                 if (id === 'toggleBorderBtn') btn.style.background = on ? '#555' : '#333';
                 else btn.style.opacity = on ? '1' : '0.55';
             });
@@ -1535,6 +1542,17 @@
         // then cycles to the next sibling when already inside a variation.
         function enterVariationDown() {
             if (isAnalyzing) return;
+        // True when ↓ (and the Var ▼ button) would do something: this move has a variation to
+        // step into, or we are inside one and it has a next sibling.
+        function canEnterVariationDown() {
+            if (activeVariation) {
+                const record = moveRecords[activeVariation.moveIndex];
+                return !!(record && record.variations && activeVariation.variationIndex + 1 < record.variations.length);
+            }
+            const record = moveRecords[currentIndex - 1];
+            return !!(record && record.variations && record.variations.length > 0);
+        }
+
             if (activeVariation) {
                 const { moveIndex, variationIndex } = activeVariation;
                 const record = moveRecords[moveIndex];
@@ -1585,8 +1603,7 @@
             document.getElementById('nextBtn').disabled = isAnalyzing || (variation
                 ? activeVariation.step >= variation.positions.length - 1
                 : currentIndex >= positions.length - 1);
-            document.getElementById('nextVarBtn').disabled = isAnalyzing ||
-                !moveRecords.some(record => record.variations && record.variations.length > 0);
+            document.getElementById('downVarBtn').disabled = isAnalyzing || !canEnterVariationDown();
             if (isAnalyzing) stopSlideshow();
             document.getElementById('playBtn').disabled = isAnalyzing || moveRecords.length === 0;
             updateGetEvalButton();
@@ -1596,7 +1613,10 @@
         document.getElementById('resetBtn').addEventListener('click', () => setCurrentIndex(0, false));
         document.getElementById('prevBtn').addEventListener('click', goToPreviousPosition);
         document.getElementById('nextBtn').addEventListener('click', goToNextPosition);
-        document.getElementById('nextVarBtn').addEventListener('click', goToNextVariation);
+        document.getElementById('downVarBtn').addEventListener('click', () => {
+            document.getElementById('moveList').focus({ preventScroll: true });
+            enterVariationDown();
+        });
 
         document.addEventListener('keydown', (e) => {
             if (isAnalyzing) return;
@@ -2846,7 +2866,7 @@
         function setAnalysisControlsLocked(locked) {
             const controlIds = [
                 'analyzeBtn', 'loadBtn', 'getEvalBtn', 'aiCommentsBtn', 'game-dropdown', 'fetch-games-btn', 'pgnInput',
-                'chesscom-username', 'num-games', 'flipBtn', 'resetBtn', 'prevBtn', 'nextBtn', 'nextVarBtn'
+                'chesscom-username', 'num-games', 'flipBtn', 'resetBtn', 'prevBtn', 'nextBtn', 'downVarBtn'
             ];
             controlIds.forEach(id => { document.getElementById(id).disabled = locked; });
             document.getElementById('moveList').classList.toggle('locked', locked);
@@ -3496,6 +3516,33 @@
                 var current = document.getElementById('gdrive-picker-write-content').value;
                 if (!current.trim() || current === gdriveAutoFilledText) gdrivePickerUseCurrentBoard();
             }
+        // Next row ▼: the rows of the sheet you last loaded from, in sheet order. gdriveLoadedRecords is a
+        // snapshot taken when a card loads, so browsing another sheet in the picker doesn't move it.
+        function gdriveNextRowIndex() {
+            var list = window.gdriveLoadedRecords || [];
+            var from = window.gdriveLoadedIndex == null ? -1 : window.gdriveLoadedIndex;
+            for (var i = from + 1; i < list.length; i++) if (list[i].content) return i;
+            return -1;
+        }
+
+        function gdriveUpdateNextRowBtn() {
+            var off = gdriveNextRowIndex() < 0;
+            ['gnNextRowBtn', 'rowNextBtn'].forEach(function(id) {
+                var btn = document.getElementById(id);
+                if (btn) btn.disabled = off;
+            });
+        }
+
+        window.gdriveLoadNextRow = function() {
+            var i = gdriveNextRowIndex();
+            if (i < 0) {
+                gdriveSetStatus('That was the last row in "' + gdrivePickerSheetName + '".');
+                gdriveUpdateNextRowBtn();
+                return;
+            }
+            gdrivePickerLoadCard(window.gdriveLoadedRecords[i]);
+        };
+
         }
 
         // The game as it is on the board now, including moves played there.
@@ -3792,6 +3839,7 @@
                 var card = document.createElement('button');
                 card.type = 'button';
                 card.className = 'gdrive-picker-card';
+            window.gdrivePickerRecords = records;   // Next row ▼ snapshots this when a card loads
                 card.disabled = !record.content;
                 var title = document.createElement('span');
                 title.className = 'gdrive-picker-card-title';
@@ -3878,6 +3926,9 @@
             gdrivePickerSetMode('write');
         });
         document.getElementById('gdrive-picker-use-board').addEventListener('click', gdrivePickerUseCurrentBoard);
+                window.gdriveLoadedRecords = window.gdrivePickerRecords || [];
+                window.gdriveLoadedIndex = window.gdriveLoadedRecords.indexOf(record);
+                gdriveUpdateNextRowBtn();
         document.getElementById('gdrive-picker-append').addEventListener('click', gdrivePickerAppendGame);
         document.getElementById('gdrive-picker-search').addEventListener('keydown', function(event) {
             if (event.key === 'Enter') gdrivePickerListFiles(this.value.trim());
@@ -3985,6 +4036,7 @@
         initStockfish();
         updateStatus();
         updateNavButtons();
+                window.gdriveLoadedRecords = []; window.gdriveLoadedIndex = -1; gdriveUpdateNextRowBtn();
         updateMaterialDisplay(getCurrentFen());
 
         try {
