@@ -88,6 +88,13 @@
         #commentEditLabel { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #slideSpeed { background: #16213e; color: #eee; border: 1px solid #3a3a5a; border-radius: 6px; padding: 8px 6px; font-size: 14px; }
         #playBtn.playing { background: #2a4a2a; border-color: #4ade80; }
+        #cmdShell { width: 100%; margin: 0 auto 10px; background: #0d1117; border: 1px solid #2a2a4a; border-radius: 8px; font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+        #cmdOut { padding: 6px 10px 0; color: #9aa4b2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        #cmdOut:empty { display: none; }
+        #cmdOut.err { color: #f87171; } #cmdOut.note { color: #fbbf24; }
+        #cmdRow { display: flex; align-items: center; gap: 6px; padding: 4px 10px 6px; }
+        #cmdRow span { color: #00d4ff; }
+        #cmdInput { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #eee; font: inherit; padding: 2px 0; }
         #commentSlot {
             width: 100%;
             height: 72px;
@@ -370,6 +377,12 @@
             color: #00d4ff;
         }
         #moveList.locked { pointer-events: none; }
+        #myBoard2 .square-55d63.sq-selected { box-shadow: inset 0 0 0 4px rgba(255, 235, 59, .85); }
+        #myBoard2 .square-55d63.sq-target { background-image: radial-gradient(circle, rgba(20, 20, 20, .35) 0 16%, transparent 18%); }
+        #myBoard2 .square-55d63.sq-target.sq-capture { background-image: radial-gradient(circle, transparent 0 58%, rgba(20, 20, 20, .35) 60% 80%, transparent 82%); }
+        #moveCtxMenu { position: fixed; z-index: 1000; display: none; min-width: 190px; padding: 4px; background: #16213e; border: 1px solid #3a3a5a; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.5); }
+        #moveCtxMenu button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 5px; background: transparent; color: #eee; font-size: 13px; text-align: left; cursor: pointer; }
+        #moveCtxMenu button:hover { background: #1f2a4a; color: #ff8a8a; }
 
         @media (max-width: 699px) {
             .game-row { flex-direction: column; }
@@ -493,6 +506,11 @@
                 <button id="lichessHereBtn" type="button" title="Open the highlighted move's position on the Lichess analysis board. The side to move is whatever it really is there — highlight 1...e6 and you get the position after e6 with White to move." onclick="openLichessHere()">↗ Lichess</button>
                 <button id="rowNextBtn" type="button" onclick="gdriveLoadNextRow()" disabled title="Load the next row down in the Google Sheet you loaded from (same as Next row ▼ in the Sheets toolbar)">Row ▼</button>
             </div>
+
+            <div id="cmdShell">
+                <div id="cmdOut" aria-live="polite"></div>
+                <div id="cmdRow"><span>❯</span><input id="cmdInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Command line" placeholder="e2-e4, e7-e5 &quot;note&quot;   ·   help   ·   press ` to focus"></div>
+            </div>
         </div>
 
         <div id="moveList" tabindex="0"><p class="hint">Paste a PGN and press Analyze Game, or drag pieces to play.</p></div>
@@ -521,7 +539,11 @@
     <textarea id="pgnInput" placeholder="1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Re1 b5 7. Bb3 d6 8. c3 O-O"></textarea>
     <div class="analysis-actions">
         <button id="loadBtn" type="button">Load to Board</button>
-        <button id="aiCommentsBtn" type="button" title="Add a one-line AI coaching comment to every main-line move that has a variation, comparing it with the alternative (moves that already have a comment are left alone). Under npm start this is the local Ollama model." onclick="aiCommentKeyMoves(this, { variations: true })">💬 AI comments on variation moves</button>
+        <button id="aiCommentsBtn" type="button" title="Add a one-line AI coaching comment to every main-line move that has a variation, comparing it with the alternative (moves that already have a comment are left alone). Uses the model picked in the dropdown next to it." onclick="aiCommentKeyMoves(this, { variations: true })">💬 AI comments on variation moves</button>
+        <select id="aiProviderSel" title="Gemini works anywhere (needs GEMINI_API_KEY). Mac Studio uses your Studio's Ollama model: set STUDIO_URL=http://100.103.201.83:11434 in .env.local, and the Studio must be awake and on Tailscale. It never falls back to this laptop's model.">
+            <option value="gemini">Gemini</option>
+            <option value="studio">Mac Studio</option>
+        </select>
         <button id="copyBoardPgnBtn" type="button" title="Copy the PGN on the board, with the AI comments and variations, to the clipboard (same as Copy PGN in index.html)" onclick="copyBoardPgn(this)">📋 Copy PGN</button>
         <button id="getEvalBtn" type="button" disabled>Get Eval</button>
         <button id="analyzeBtn" type="button" onclick="analyzeGame()" disabled>Analyze Game</button>
@@ -531,11 +553,11 @@
     <div style="margin-top: 10px; border-top: 1px solid #2a2a4e; padding-top: 10px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
         <button id="gnSignInBtn" onclick="gdriveSignIn()" style="background: #6c5ce7; color: white; border: none; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Sign in with Google</button>
         <button id="gnRecentBtn" onclick="gdriveOpenPicker()" disabled title="Browse recent Google Sheets or search by name, then choose a sheet and game card" style="background: #137333; color: #fff; border: 1px solid #34a853; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Recent Sheets ▾</button>
+        <button id="gnNextRowBtn" type="button" onclick="gdriveLoadNextRow()" disabled title="Load the next row down in the Google Sheet you just loaded from (skips empty rows)" style="background: #0f3460; color: #34a853; border: 1px solid #34a853; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Next row ▼</button>
         <span id="gdriveTopStatus" style="font-size: 12px; color: #888;"></span>
     </div>
 
     <div id="progress">
-        <button id="gnNextRowBtn" type="button" onclick="gdriveLoadNextRow()" disabled title="Load the next row down in the Google Sheet you just loaded from (skips empty rows)" style="background: #0f3460; color: #34a853; border: 1px solid #34a853; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: bold;">Next row ▼</button>
         <div id="progressBar"><div id="progressFill"></div></div>
         <span id="progressText"></span>
     </div>
@@ -1084,6 +1106,64 @@
             onSnapEnd: () => window.board2.position(getCurrentFen())
         });
 
+        // ========================================================================
+        // CLICK TO MOVE (like index.html) — click a piece, then click where it goes.
+        // Dragging still works. Pointer events are used rather than 'click', because with a
+        // draggable board the piece you press is swapped for a drag clone and 'click' never lands.
+        // ========================================================================
+        var selectedSquare = null;
+        function boardSquareEl(sq) { return document.querySelector('#myBoard2 .square-55d63[data-square="' + sq + '"]'); }
+        function clearSquareSelection() {
+            selectedSquare = null;
+            document.querySelectorAll('#myBoard2 .sq-selected, #myBoard2 .sq-target').forEach(el => el.classList.remove('sq-selected', 'sq-target', 'sq-capture'));
+        }
+        function selectSquare(sq, chess) {
+            clearSquareSelection();
+            selectedSquare = sq;
+            const el = boardSquareEl(sq);
+            if (el) el.classList.add('sq-selected');
+            chess.moves({ square: sq, verbose: true }).forEach(m => {
+                const t = boardSquareEl(m.to);
+                if (t) { t.classList.add('sq-target'); if (m.captured || /e/.test(m.flags)) t.classList.add('sq-capture'); }
+            });
+        }
+        function boardSquareAt(x, y) {
+            const hit = document.elementsFromPoint(x, y).find(el => el.classList && el.classList.contains('square-55d63') && el.closest('#myBoard2'));
+            return hit ? hit.getAttribute('data-square') : null;
+        }
+        function handleSquareClick(sq) {
+            if (isAnalyzing) return;
+            const chess = new Chess(getCurrentFen());
+            const piece = chess.get(sq);
+            const mine = piece && piece.color === chess.turn();
+            if (selectedSquare && selectedSquare !== sq) {
+                const from = selectedSquare;
+                if (mine) { selectSquare(sq, chess); return; }        // switch to another of your pieces
+                clearSquareSelection();
+                playBoardMove(from, sq, 'q');                          // illegal target: just deselects
+                return;
+            }
+            if (selectedSquare === sq) { clearSquareSelection(); return; }
+            if (mine) selectSquare(sq, chess);
+        }
+        (function () {
+            let downSq = null;
+            const boardEl = document.getElementById('myBoard2');
+            boardEl.addEventListener('pointerdown', (e) => {
+                if (e.button > 0) { downSq = null; return; }
+                const cell = e.target.closest('.square-55d63');
+                downSq = cell ? cell.getAttribute('data-square') : null;
+            }, true);
+            document.addEventListener('pointerup', (e) => {
+                const from = downSq;
+                downSq = null;
+                if (!from || e.button > 0) return;
+                const upSq = boardSquareAt(e.clientX, e.clientY);
+                if (upSq === from) handleSquareClick(from);
+                else clearSquareSelection();                           // it was a drag; the board handled it
+            });
+        })();
+
         window.mstSide = 'both';
         window.mstSyncBtn = function() {
             const labels = { w: 'White', b: 'Black', both: 'Both' };
@@ -1266,6 +1346,7 @@
         function resizeBoardLayout() {
             if (!window.board2) return;
             window.board2.resize();
+            clearSquareSelection();
             const list = document.getElementById('moveList');
             if (window.matchMedia('(max-width: 699px)').matches) {
                 list.style.height = '';
@@ -1394,6 +1475,7 @@
         function showCurrentPosition(playSound = false) {
             if (commentEdit) finishCommentEdit(true);
             window.game = new Chess(getCurrentFen());
+            clearSquareSelection();
             window.board2.position(getCurrentFen());
             renderMoveList();
             updateCommentSlot();
@@ -1415,12 +1497,14 @@
         // Moves played on the board never delete the loaded game: a move that
         // leaves the recorded line is stored as a variation on the move it replaces,
         // and keeps growing as you keep playing (like index.html).
-        function handleBoardDrop(source, target) {
-            if (!target || isAnalyzing) return 'snapback';
+        // Drag-and-drop and the command line (›_ shell) both play moves through here.
+        // Returns false when the move is illegal / not allowed right now, true once played.
+        function playBoardMove(source, target, promotion = 'q') {
+            if (!target || isAnalyzing) return false;
             stopSlideshow();
             const temp = new Chess(getCurrentFen());
-            const move = temp.move({ from: source, to: target, promotion: 'q' });
-            if (!move) return 'snapback';
+            const move = temp.move({ from: source, to: target, promotion });
+            if (!move) return false;
             const fen = temp.fen();
 
             const variation = getActiveVariation();
@@ -1445,13 +1529,13 @@
                     });
                     setCurrentVariation(moveIndex, record.variations.length - 1, step + 1);
                 }
-                return;
+                return true;
             }
 
             // Replaying the recorded next move keeps the rest of the game and its evals.
             if (positions[currentIndex + 1] === fen) {
                 setCurrentIndex(currentIndex + 1);
-                return;
+                return true;
             }
 
             const record = moveRecords[currentIndex];
@@ -1467,7 +1551,7 @@
                     idx = record.variations.length - 1;
                 }
                 setCurrentVariation(currentIndex, idx, 1);
-                return;
+                return true;
             }
 
             // End of the game: nothing to lose, so just append the move.
@@ -1479,6 +1563,11 @@
             currentIndex++;
             activeVariation = null;
             showCurrentPosition(true);
+            return true;
+        }
+
+        function handleBoardDrop(source, target) {
+            return playBoardMove(source, target, 'q') ? undefined : 'snapback';
         }
 
         function setCurrentIndex(idx, playSound = true) {
@@ -1538,10 +1627,6 @@
             }
         }
 
-        // Match index.html: ArrowDown enters the current move's first variation,
-        // then cycles to the next sibling when already inside a variation.
-        function enterVariationDown() {
-            if (isAnalyzing) return;
         // True when ↓ (and the Var ▼ button) would do something: this move has a variation to
         // step into, or we are inside one and it has a next sibling.
         function canEnterVariationDown() {
@@ -1553,6 +1638,10 @@
             return !!(record && record.variations && record.variations.length > 0);
         }
 
+        // Match index.html: ArrowDown enters the current move's first variation,
+        // then cycles to the next sibling when already inside a variation.
+        function enterVariationDown() {
+            if (isAnalyzing) return;
             if (activeVariation) {
                 const { moveIndex, variationIndex } = activeVariation;
                 const record = moveRecords[moveIndex];
@@ -1640,6 +1729,158 @@
                 exitVariationUp();
             }
         });
+
+        // ========================================================================
+        // COMMAND LINE — type moves and notes instead of dragging pieces
+        //   e2-e4, e7-e5      from-to squares (or SAN: e4, Nf3, O-O, e8=Q), comma/space separated
+        //   e2-e4 "best by test"   a quoted or {braced} note attaches to the move before it
+        //   note <text>       add a note to the highlighted move (note -r replaces, note -c clears)
+        // ========================================================================
+        (function () {
+            const input = document.getElementById('cmdInput');
+            const out = document.getElementById('cmdOut');
+            const HKEY = 'boardShellHistory';
+            let hist = [];
+            try { hist = JSON.parse(localStorage.getItem(HKEY) || '[]'); } catch (e) { hist = []; }
+            let hpos = hist.length;
+
+            // One line only: each message replaces the last, and it is cleared before every command.
+            function say(text, cls) {
+                out.className = cls || '';
+                out.textContent = text;
+                out.title = text;
+            }
+            function clearOut() { out.className = ''; out.textContent = ''; out.title = ''; }
+
+            const COORD = /^([a-h][1-8])[-x:]?([a-h][1-8])(?:=?([qrbnQRBN]))?$/;
+
+            function playWord(word) {
+                if (isAnalyzing) { say('✗ busy: analysis is running', 'err'); return false; }
+                const m = COORD.exec(word);
+                let from, to, promo = 'q';
+                if (m) {
+                    from = m[1]; to = m[2]; promo = (m[3] || 'q').toLowerCase();
+                } else {
+                    const san = word.replace(/^0-0-0$/, 'O-O-O').replace(/^0-0$/, 'O-O');
+                    const mv = new Chess(getCurrentFen()).move(san, { sloppy: true });
+                    if (!mv) { say(`✗ ${word}: not a legal move here`, 'err'); return false; }
+                    from = mv.from; to = mv.to; promo = mv.promotion || 'q';
+                }
+                if (!playBoardMove(from, to, promo)) { say(`✗ ${word}: not a legal move here`, 'err'); return false; }
+                return true;
+            }
+
+            function addNote(text, mode) {
+                const t = getCommentTarget();
+                if (!t) { say('✗ no move to annotate — play or highlight a move first', 'err'); return false; }
+                const clean = text.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim();
+                const old = t.get();
+                t.set(mode === 'replace' ? clean : (old && clean ? old + ' ' + clean : (clean || old)));
+                renderMoveList(); keepCurrentMoveVisible(); updateCommentSlot();
+                return true;
+            }
+
+            function listLine() {
+                const v = getActiveVariation();
+                let items, cur;
+                if (v) {
+                    items = v.moves.map((san, i) => `${getVariationMoveLabel(v, i)} ${san}${(v.marks && v.marks[i]) || ''}${v.comments && v.comments[i] ? ' {' + v.comments[i] + '}' : ''}`);
+                    cur = activeVariation.step - 1;
+                } else {
+                    items = moveRecords.map(r => `${r.label} ${r.san}${r.mark || ''}${r.comment ? ' {' + r.comment + '}' : ''}`);
+                    cur = currentIndex - 1;
+                }
+                if (!items.length) return say('(no moves yet)');
+                say(items.map((t, i) => i === cur ? `[${t}]` : t).join('  '));
+            }
+
+            const HELP = [
+                'moves: e2-e4, e7-e5 or SAN (Nf3, O-O)',
+                'note after a move: e2-e4 "text"',
+                'note <text> | -r <text> | -c',
+                'next|back [n] start end up down flip',
+                'undo (take back last move) · ls clear · right-click a move to delete'
+            ];
+
+            function nav(cmd, arg) {
+                const n = Math.max(1, parseInt(arg, 10) || 1);
+                switch (cmd) {
+                    case 'next': case '>': case 'n+': for (let i = 0; i < n; i++) goToNextPosition(); break;
+                    case 'back': case 'prev': case '<': case 'b': for (let i = 0; i < n; i++) goToPreviousPosition(); break;
+                    case 'start': case 'first': case 'reset': setCurrentIndex(0, false); break;
+                    case 'end': case 'last': {
+                        const v = getActiveVariation();
+                        if (v) setCurrentVariation(activeVariation.moveIndex, activeVariation.variationIndex, v.positions.length - 1);
+                        else setCurrentIndex(positions.length - 1);
+                        break;
+                    }
+                    case 'down': enterVariationDown(); break;
+                    case 'up': exitVariationUp(); break;
+                    case 'flip': window.board2.flip(); break;
+                }
+            }
+
+            function run(line) {
+                line = line.trim();
+                if (!line) return;
+                clearOut();
+                const first = line.split(/\s+/)[0].toLowerCase();
+                const rest = line.slice(first.length).trim();
+
+                if (first === 'help' || first === '?') return say(HELP.join('  ·  '));
+                if (first === 'clear' || first === 'cls') return;
+                if (first === 'ls') return listLine();
+                if (first === 'undo' || first === 'u') { const err = undoLastMove(); return err ? say('✗ ' + err, 'err') : undefined; }
+                if (/^(next|back|prev|start|first|reset|end|last|up|down|flip|<|>|b)$/.test(first)) return nav(first, rest);
+                if (first === 'note' || first === 'n') {
+                    if (/^-c\b/.test(rest)) return addNote('', 'replace');
+                    if (/^-r\b/.test(rest)) return addNote(rest.replace(/^-r\s*/, ''), 'replace');
+                    if (!rest) { const t = getCommentTarget(); return say(t ? (t.get() || '(no note on this move)') : '✗ no move highlighted', t ? 'note' : 'err'); }
+                    return addNote(rest, 'append');
+                }
+
+                // Otherwise: a run of moves, each optionally followed by a "note" or {note}.
+                const re = /"([^"]*)"|\{([^}]*)\}|([^\s,;]+)/g;
+                let tok;
+                while ((tok = re.exec(line))) {
+                    if (tok[3] === undefined) { if (!addNote(tok[1] !== undefined ? tok[1] : tok[2], 'append')) return; }
+                    else if (!playWord(tok[3])) return;
+                }
+            }
+
+            input.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const line = input.value;
+                    if (line.trim()) {
+                        if (hist[hist.length - 1] !== line) hist.push(line);
+                        hist = hist.slice(-100);
+                        try { localStorage.setItem(HKEY, JSON.stringify(hist)); } catch (err) {}
+                    }
+                    hpos = hist.length;
+                    input.value = '';
+                    run(line);
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    if (hpos > 0) input.value = hist[--hpos];
+                } else if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    hpos = Math.min(hpos + 1, hist.length);
+                    input.value = hpos === hist.length ? '' : hist[hpos];
+                } else if (e.key === 'Escape') {
+                    input.blur();
+                }
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key !== '`' || e.metaKey || e.ctrlKey || e.altKey) return;
+                const t = e.target;
+                if (t && (t.tagName === 'TEXTAREA' || t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.isContentEditable)) return;
+                e.preventDefault();
+                input.focus();
+            });
+
+        })();
 
         // ========================================================================
         // MOVE LIST
@@ -1885,6 +2126,106 @@
                 });
             });
         }
+
+        // ========================================================================
+        // DELETING MOVES — right-click a move or variation in the list, or `undo` in the command line
+        // ========================================================================
+
+        // Remove one variation line from a main-line move. If you were standing in it, step back to
+        // the position where it started so you can try a different move.
+        function deleteVariation(moveIndex, variationIndex) {
+            const record = moveRecords[moveIndex];
+            if (isAnalyzing || !record || !record.variations || !record.variations[variationIndex]) return;
+            stopSlideshow();
+            record.variations.splice(variationIndex, 1);
+            if (activeVariation && activeVariation.moveIndex === moveIndex) {
+                if (activeVariation.variationIndex === variationIndex) { setCurrentIndex(moveIndex, false); return; }
+                if (activeVariation.variationIndex > variationIndex) activeVariation.variationIndex--;
+            }
+            renderMoveList(); updateNavButtons();
+        }
+
+        // Remove main-line moves from index `from` to the end (and their variations).
+        function truncateMainLine(from) {
+            if (isAnalyzing || from < 0 || from >= moveRecords.length) return;
+            stopSlideshow();
+            moveRecords.length = from;
+            positions.length = from + 1;
+            if (activeVariation && activeVariation.moveIndex >= from) activeVariation = null;
+            currentIndex = Math.min(currentIndex, from);
+            showCurrentPosition(false);
+        }
+
+        // Take back the last move of the line you are on. Only the final move, so a stray `undo`
+        // can't wipe out the rest of a loaded game. Returns an error message, or '' when done.
+        function undoLastMove() {
+            if (isAnalyzing) return 'busy: analysis is running';
+            const v = getActiveVariation();
+            if (v) {
+                const { moveIndex, variationIndex, step } = activeVariation;
+                if (step < 1) return 'nothing to undo here';
+                if (step !== v.moves.length) return 'undo only takes back the last move — go to the end of this line, or right-click a variation to delete it';
+                if (v.moves.length === 1) { deleteVariation(moveIndex, variationIndex); return ''; }
+                v.moves.length = step - 1;
+                if (v.marks) v.marks.length = step - 1;
+                if (v.comments) v.comments.length = step - 1;
+                v.positions.length = step;
+                setCurrentVariation(moveIndex, variationIndex, step - 1, false);
+                return '';
+            }
+            if (currentIndex === 0) return 'nothing to undo';
+            if (currentIndex !== moveRecords.length) return 'undo only takes back the last move — go to the end, or right-click a move to delete from there';
+            truncateMainLine(currentIndex - 1);
+            return '';
+        }
+
+        (function () {
+            const menu = document.createElement('div');
+            menu.id = 'moveCtxMenu';
+            document.body.appendChild(menu);
+            const list = document.getElementById('moveList');
+
+            function close() { menu.style.display = 'none'; menu.textContent = ''; }
+            function addItem(label, fn) {
+                const b = document.createElement('button');
+                b.type = 'button';
+                b.textContent = label;
+                b.addEventListener('click', () => { close(); fn(); });
+                menu.appendChild(b);
+            }
+
+            list.addEventListener('contextmenu', (e) => {
+                const varEl = e.target.closest('.variation-line');
+                const moveEl = e.target.closest('.move-item');
+                if (!varEl && !moveEl) return;
+                e.preventDefault();
+                if (isAnalyzing) return;
+                close();
+                if (varEl) {
+                    const mi = parseInt(varEl.dataset.move, 10), vi = parseInt(varEl.dataset.variation, 10);
+                    addItem('Delete this variation', () => deleteVariation(mi, vi));
+                } else {
+                    const i = parseInt(moveEl.dataset.index, 10);
+                    const rec = moveRecords[i];
+                    const nv = rec && rec.variations ? rec.variations.length : 0;
+                    if (nv > 0) addItem(`Delete ${nv === 1 ? 'the variation' : nv + ' variations'} on this move`, () => {
+                        for (let k = nv - 1; k >= 0; k--) deleteVariation(i, k);
+                    });
+                    const n = moveRecords.length - i;
+                    addItem(n === 1 ? 'Delete this move' : `Delete this move and the ${n - 1} after it`, () => {
+                        if (n > 1 && !confirm(`Delete ${n} moves from ${rec.label} ${rec.san} to the end of the game?`)) return;
+                        truncateMainLine(i);
+                    });
+                }
+                menu.style.display = 'block';
+                menu.style.left = Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 6) + 'px';
+                menu.style.top = Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 6) + 'px';
+            });
+            document.addEventListener('click', close);
+            document.addEventListener('scroll', close, true);
+            window.addEventListener('blur', close);
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+        })();
 
         // ========================================================================
         // STOCKFISH
@@ -2694,6 +3035,20 @@
         }
 
         // AI comments use gemini-3.8-flash; ?model=gemini-... overrides it (e.g. the cheaper gemini-3.5-flash-lite)
+        // 'gemini' (default) or 'studio'; the dropdown beside the AI comments button, remembered
+        function aiProvider() {
+            const sel = document.getElementById('aiProviderSel');
+            return sel && sel.value === 'studio' ? 'studio' : 'gemini';
+        }
+        (function aiProviderInit() {
+            const sel = document.getElementById('aiProviderSel');
+            if (!sel) return;
+            try { if (localStorage.getItem('aiCommentProvider') === 'studio') sel.value = 'studio'; } catch (e) { }
+            sel.addEventListener('change', function () {
+                try { localStorage.setItem('aiCommentProvider', sel.value); } catch (e) { }
+            });
+        })();
+
         function aiModel() {
             const m = new URLSearchParams(location.search).get('model');
             return m && /^gemini-[\w.\-]+$/.test(m) ? m : 'gemini-3.8-flash';
@@ -2756,6 +3111,7 @@
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
                             model: aiModel(),
+                            provider: aiProvider(),   // 'gemini' or 'studio'; never this laptop's Ollama model
                             accessCode: /^(sk-|AIza)/.test(key) ? undefined : key,
                             userApiKey: /^(sk-|AIza)/.test(key) ? key : undefined,
                             messages: [{
@@ -3497,25 +3853,6 @@
             if (el) el.textContent = msg;
         }
 
-        function gdrivePickerStatus(message) {
-            var el = document.getElementById('gdrive-picker-status');
-            if (el) el.textContent = message || '';
-        }
-
-        function gdrivePickerSetMode(mode) {
-            gdrivePickerMode = mode === 'write' ? 'write' : 'read';
-            var isWrite = gdrivePickerMode === 'write';
-            document.getElementById('gdrive-picker-read-mode').classList.toggle('active', !isWrite);
-            document.getElementById('gdrive-picker-read-mode').setAttribute('aria-pressed', String(!isWrite));
-            document.getElementById('gdrive-picker-write-mode').classList.toggle('active', isWrite);
-            document.getElementById('gdrive-picker-write-mode').setAttribute('aria-pressed', String(isWrite));
-            document.getElementById('gdrive-picker-read-panel').hidden = isWrite;
-            document.getElementById('gdrive-picker-write-panel').hidden = !isWrite;
-            if (isWrite) {
-                document.getElementById('gdrive-picker-write-target').textContent = gdriveFileName + ' → ' + gdrivePickerSheetName;
-                var current = document.getElementById('gdrive-picker-write-content').value;
-                if (!current.trim() || current === gdriveAutoFilledText) gdrivePickerUseCurrentBoard();
-            }
         // Next row ▼: the rows of the sheet you last loaded from, in sheet order. gdriveLoadedRecords is a
         // snapshot taken when a card loads, so browsing another sheet in the picker doesn't move it.
         function gdriveNextRowIndex() {
@@ -3543,6 +3880,25 @@
             gdrivePickerLoadCard(window.gdriveLoadedRecords[i]);
         };
 
+        function gdrivePickerStatus(message) {
+            var el = document.getElementById('gdrive-picker-status');
+            if (el) el.textContent = message || '';
+        }
+
+        function gdrivePickerSetMode(mode) {
+            gdrivePickerMode = mode === 'write' ? 'write' : 'read';
+            var isWrite = gdrivePickerMode === 'write';
+            document.getElementById('gdrive-picker-read-mode').classList.toggle('active', !isWrite);
+            document.getElementById('gdrive-picker-read-mode').setAttribute('aria-pressed', String(!isWrite));
+            document.getElementById('gdrive-picker-write-mode').classList.toggle('active', isWrite);
+            document.getElementById('gdrive-picker-write-mode').setAttribute('aria-pressed', String(isWrite));
+            document.getElementById('gdrive-picker-read-panel').hidden = isWrite;
+            document.getElementById('gdrive-picker-write-panel').hidden = !isWrite;
+            if (isWrite) {
+                document.getElementById('gdrive-picker-write-target').textContent = gdriveFileName + ' → ' + gdrivePickerSheetName;
+                var current = document.getElementById('gdrive-picker-write-content').value;
+                if (!current.trim() || current === gdriveAutoFilledText) gdrivePickerUseCurrentBoard();
+            }
         }
 
         // The game as it is on the board now, including moves played there.
@@ -3820,6 +4176,7 @@
 
             gdrivePickerSheetName = sheetName;
             gdrivePickerRememberSelection(sheetName);
+            window.gdrivePickerRecords = records;   // Next row ▼ snapshots this when a card loads
             gdrivePickerSetMode('read');
             document.getElementById('gdrive-picker-card-heading').textContent = sheetName + ' — choose a game (column 2 loads to the board)';
             cards.replaceChildren();
@@ -3839,7 +4196,6 @@
                 var card = document.createElement('button');
                 card.type = 'button';
                 card.className = 'gdrive-picker-card';
-            window.gdrivePickerRecords = records;   // Next row ▼ snapshots this when a card loads
                 card.disabled = !record.content;
                 var title = document.createElement('span');
                 title.className = 'gdrive-picker-card-title';
@@ -3907,6 +4263,9 @@
                 }
                 window.gdriveCardTitle = String(record.name || '').trim();
                 updateCommentSlot();
+                window.gdriveLoadedRecords = window.gdrivePickerRecords || [];
+                window.gdriveLoadedIndex = window.gdriveLoadedRecords.indexOf(record);
+                gdriveUpdateNextRowBtn();
                 gdriveSetStatus('Loaded "' + record.name + '" from ' + gdriveFileName + ' → ' + gdrivePickerSheetName);
                 gdrivePickerStatus('Loaded "' + record.name + '" onto the board.');
                 window.gdriveClosePicker();
@@ -3926,9 +4285,6 @@
             gdrivePickerSetMode('write');
         });
         document.getElementById('gdrive-picker-use-board').addEventListener('click', gdrivePickerUseCurrentBoard);
-                window.gdriveLoadedRecords = window.gdrivePickerRecords || [];
-                window.gdriveLoadedIndex = window.gdriveLoadedRecords.indexOf(record);
-                gdriveUpdateNextRowBtn();
         document.getElementById('gdrive-picker-append').addEventListener('click', gdrivePickerAppendGame);
         document.getElementById('gdrive-picker-search').addEventListener('keydown', function(event) {
             if (event.key === 'Enter') gdrivePickerListFiles(this.value.trim());
@@ -4017,6 +4373,7 @@
                 gdriveFileName = '';
                 document.getElementById('gnSignInBtn').textContent = 'Sign in with Google';
                 document.getElementById('gnRecentBtn').disabled = true;
+                window.gdriveLoadedRecords = []; window.gdriveLoadedIndex = -1; gdriveUpdateNextRowBtn();
                 document.getElementById('gdriveTopStatus').textContent = 'Signed out';
                 gdriveClosePicker();
                 gdriveSetStatus('Signed out');
@@ -4036,7 +4393,6 @@
         initStockfish();
         updateStatus();
         updateNavButtons();
-                window.gdriveLoadedRecords = []; window.gdriveLoadedIndex = -1; gdriveUpdateNextRowBtn();
         updateMaterialDisplay(getCurrentFen());
 
         try {

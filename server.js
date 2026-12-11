@@ -94,8 +94,23 @@ async function ollamaBackend() {
     return backend;
 }
 
-async function ollamaChat(messages) {
-    const { url, model } = await ollamaBackend();
+// provider 'studio' (the AI comments dropdown): the Mac Studio only, never this laptop's
+// smaller model. If it is asleep or off the tailnet, say so instead of quietly changing model.
+async function studioBackend() {
+    const url = (process.env.OLLAMA_URL || STUDIO_URL).replace(/\/$/, '');
+    let models;
+    try { models = await tags(url, 3000); }
+    catch (e) { throw new Error('Mac Studio not reachable at ' + url + ' (' + (e.message || e) + '). Check Tailscale and that the Studio is awake, or set STUDIO_URL in .env.local.'); }
+    const preferred = process.env.STUDIO_MODEL || STUDIO_MODEL;
+    if (process.env.OLLAMA_MODEL) return { url, model: process.env.OLLAMA_MODEL };
+    if (models.some(m => m.name === preferred || m.name === preferred + ':latest')) return { url, model: preferred };
+    const big = models.slice().sort((a, b) => b.size - a.size).filter(m => /qwen|gemma/i.test(m.name))[0];
+    if (!big) throw new Error('No gemma/qwen model at ' + url + ' — set STUDIO_MODEL in .env.local');
+    return { url, model: big.name };
+}
+
+async function ollamaChat(messages, studioOnly) {
+    const { url, model } = studioOnly ? await studioBackend() : await ollamaBackend();
     let r;
     try {
         r = await fetch(url + '/api/chat', {
@@ -111,9 +126,9 @@ async function ollamaChat(messages) {
             think: /^(gemma4|inkling)/i.test(model) ? 'low' : false,
         }),
         });
-    } catch (e) { backend = null; throw e; }
+    } catch (e) { if (!studioOnly) backend = null; throw e; }
     const text = await r.text();
-    if (!r.ok) { backend = null; throw new Error('Ollama (' + model + '): ' + text); }
+    if (!r.ok) { if (!studioOnly) backend = null; throw new Error('Ollama (' + model + '): ' + text); }
     const content = (JSON.parse(text).message?.content || '');
     return content.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
 }
@@ -181,7 +196,9 @@ async function handleLocalAi(req, res, route) {
         }
         const t0 = Date.now();
         let content;
-        if (route === '/api/chat' && !(await studioReachable())) {
+        if (route === '/api/chat' && body.provider === 'studio') {
+            content = await ollamaChat(messages, true);
+        } else if (route === '/api/chat' && (body.provider === 'gemini' || !(await studioReachable()))) {
             const model = typeof body.model === 'string' && body.model.indexOf('gemini') === 0 ? body.model : 'gemini-3.5-flash-lite';
             console.log('Mac Studio not reachable: using Gemini ' + model);
             content = await geminiChat(messages, model);
