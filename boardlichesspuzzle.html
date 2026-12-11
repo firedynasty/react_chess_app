@@ -69,13 +69,14 @@
         }
         body.signals-off #commentSlot { visibility: hidden; }
         body.signals-off #editCommentBtn, body.signals-off #commentEditBox { display: none !important; }
-        #commentEditBox { display: none; margin: 0 auto 10px; }
-        #commentEditBox.editing { display: block; }
+        #commentEditBox { margin: 0 auto 10px; }
+        #commentEditor:disabled { opacity: .5; }
+        #commentEditor:focus { outline: none; border-color: #8aa4ff; }
         #commentEditor {
             display: block;
             box-sizing: border-box;
             width: 100%;
-            height: 72px;
+            height: 64px;
             padding: 8px 10px;
             resize: vertical;
             background: #16213e;
@@ -97,8 +98,8 @@
         #cmdInput { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: #eee; font: inherit; padding: 2px 0; }
         #commentSlot {
             width: 100%;
-            height: 72px;
-            margin: 0 auto 10px;
+            max-height: 72px;
+            margin: 0 auto 6px;
             padding: 8px 10px;
             overflow-y: auto;
             overflow-wrap: anywhere;
@@ -477,11 +478,9 @@
 
             <div id="commentSlot" aria-live="polite" aria-label="Comment for current move"></div>
             <div id="commentEditBox">
-                <textarea id="commentEditor" aria-label="Edit comment for current move" placeholder="Type a comment for this move…"></textarea>
+                <textarea id="commentEditor" aria-label="Note on the current move" placeholder="Play or highlight a move to add a note"></textarea>
                 <div id="commentEditRow">
                     <span id="commentEditLabel"></span>
-                    <button id="commentSaveBtn" type="button">Save</button>
-                    <button id="commentCancelBtn" type="button">Cancel</button>
                 </div>
             </div>
 
@@ -498,7 +497,7 @@
                     <option value="5000">5s</option>
                     <option value="8000">8s</option>
                 </select>
-                <button id="editCommentBtn" type="button" disabled title="Write or edit the comment on the highlighted move; it goes into the move list and Copy PGN">✎ Edit comment</button>
+                <button id="editCommentBtn" type="button" disabled title="Jump into the note box for the highlighted move (just start typing there — it saves itself about a second after you stop, and goes into the move list and Copy PGN)">✎ Edit comment</button>
                 <button id="toggleSoundBtn" type="button" onclick="toggleChessSound()">Sound On</button>
                 <button id="toggleBorderBtn" type="button" onclick="toggleBoardBorder()" title="Signals: the coloured board border and eval bar (on/off)">Sig On</button>
                 <button id="pressureBtn" type="button" onclick="togglePressure()" title="Pressure: show which pieces are attacked / defended">👁 Pres</button>
@@ -799,7 +798,9 @@
         let isReady = false;
         let isAnalyzing = false;
         let currentMoveLabel = '';
-        let commentEdit = null;   // comment-edit target while the editor is open
+        let commentEdit = null;   // { target } — typed-but-not-yet-saved note
+        let commentBound = null;  // { key, target } — the move the note box is showing
+        let commentTimer = null, commentStatusTimer = null, commentListDirty = false;
         let slideTimer = null;    // slideshow timeout id
         // Engine lines and evals gathered for AI comments (keyed by FEN).
         window.boardPvMap = {};
@@ -1473,7 +1474,7 @@
         }
 
         function showCurrentPosition(playSound = false) {
-            if (commentEdit) finishCommentEdit(true);
+            commitComment(false);
             window.game = new Chess(getCurrentFen());
             clearSquareSelection();
             window.board2.position(getCurrentFen());
@@ -1964,12 +1965,14 @@
             const firstLine = cardTitle
                 ? [cardTitle, moveText ? (comment ? '💬 ' : '') + moveText : ''].filter(Boolean).join(' · ')
                 : header;
-            slot.textContent = firstLine + (comment ? `\n${comment}` : '');
+            slot.textContent = firstLine;               // the comment itself lives in the note box below
+            slot.style.display = firstLine ? '' : 'none';
             slot.scrollTop = 0;
             currentMoveLabel = label && san ? `${label} ${san}${mark}` : '';
             const editBtn = document.getElementById('editCommentBtn');
             editBtn.disabled = isAnalyzing || !getCommentTarget();
             editBtn.textContent = comment ? '✎ Edit comment' : '✎ Add comment';
+            syncCommentEditor();
         }
 
         // ========================================================================
@@ -1981,51 +1984,86 @@
             if (variation && activeVariation.step > 0) {
                 const i = activeVariation.step - 1;
                 return {
+                    key: `v${activeVariation.moveIndex}.${activeVariation.variationIndex}.${activeVariation.step}`,
                     get: () => (variation.comments && variation.comments[i]) || '',
                     set: text => { if (!variation.comments) variation.comments = []; variation.comments[i] = text; }
                 };
             }
             const record = !variation && currentIndex > 0 ? moveRecords[currentIndex - 1] : null;
             if (!record) return null;
-            return { get: () => record.comment || '', set: text => { record.comment = text; } };
+            return { key: 'm' + currentIndex, get: () => record.comment || '', set: text => { record.comment = text; } };
         }
 
-        function startCommentEdit() {
-            const target = getCommentTarget();
-            if (!target || isAnalyzing) return;
-            stopSlideshow();
-            commentEdit = target;
+        // The note box is always on screen and bound to the highlighted move. Typing saves by itself
+        // after a pause (or at once on click-away / moving / Copy PGN); there is no Save button.
+        var NOTE_PAUSE_MS = 1000;
+        function cleanNote(t) { return t.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim(); }   // braces would end the PGN {comment}
+
+        function setNoteStatus(text, autoClearMs) {
+            clearTimeout(commentStatusTimer);
+            const label = document.getElementById('commentEditLabel');
+            label.textContent = text;
+            if (autoClearMs) commentStatusTimer = setTimeout(() => { label.textContent = noteHint(); }, autoClearMs);
+        }
+        function noteHint() { return commentBound ? `Note on ${currentMoveLabel} · saves when you pause · Esc leaves the box` : ''; }
+
+        // Point the note box at whatever move is highlighted now. Leaves the text alone while you are
+        // typing on the same move (an AI comment or eval refresh must not move your cursor).
+        function syncCommentEditor() {
             const editor = document.getElementById('commentEditor');
-            editor.value = target.get();
-            document.getElementById('commentEditLabel').textContent =
-                `Comment on ${currentMoveLabel} · ⌘/Ctrl+Enter saves, Esc cancels`;
-            document.getElementById('commentSlot').style.display = 'none';
-            document.getElementById('commentEditBox').classList.add('editing');
-            editor.focus();
+            const target = getCommentTarget();
+            const key = target ? target.key : '';
+            if (commentEdit && (!commentBound || commentBound.key !== key)) commitComment(false);   // never lose a pending note
+            const keepTyping = commentBound && commentBound.key === key && document.activeElement === editor;
+            commentBound = target ? { key, target } : null;
+            editor.disabled = isAnalyzing || !target;
+            editor.placeholder = target ? `Type a note on ${currentMoveLabel}…` : 'Play or highlight a move to add a note';
+            if (!keepTyping) editor.value = target ? target.get() : '';
+            if (!commentEdit) setNoteStatus(noteHint());
         }
 
-        // save=true writes the text into the move; false discards it.
-        function finishCommentEdit(save) {
+        // Write the typed note into its move now. refresh=false is for callers that re-render anyway.
+        function commitComment(refresh = true) {
+            clearTimeout(commentTimer); commentTimer = null;
             if (!commentEdit) return;
-            const target = commentEdit;
+            const { target } = commentEdit;
             commentEdit = null;
-            if (save) {
-                // Braces would end the PGN {comment} early.
-                target.set(document.getElementById('commentEditor').value.replace(/[{}]/g, '').replace(/\s+/g, ' ').trim());
-            }
-            document.getElementById('commentEditBox').classList.remove('editing');
-            document.getElementById('commentSlot').style.display = '';
-            if (save) { renderMoveList(); keepCurrentMoveVisible(); }
-            updateCommentSlot();
+            const editor = document.getElementById('commentEditor');
+            const text = cleanNote(editor.value);
+            target.set(text);
+            if (document.activeElement !== editor) editor.value = text;
+            if (!refresh) return;
+            if (document.activeElement === editor) { renderMoveList(); updateCommentSlot(); }
+            else commentListDirty = true;    // clicking away: re-render after the click lands, or it would eat that click
+            setNoteStatus('Saved ✓', 1500);
         }
 
-        document.getElementById('editCommentBtn').addEventListener('click', startCommentEdit);
-        document.getElementById('commentSaveBtn').addEventListener('click', () => finishCommentEdit(true));
-        document.getElementById('commentCancelBtn').addEventListener('click', () => finishCommentEdit(false));
-        document.getElementById('commentEditor').addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); finishCommentEdit(true); }
-            else if (e.key === 'Escape') { e.preventDefault(); finishCommentEdit(false); }
+        document.getElementById('commentEditor').addEventListener('input', () => {
+            if (!commentBound) return;
+            commentEdit = { target: commentBound.target };
+            stopSlideshow();
+            setNoteStatus('typing…');
+            clearTimeout(commentTimer);
+            commentTimer = setTimeout(commitComment, NOTE_PAUSE_MS);
         });
+        document.getElementById('commentEditor').addEventListener('blur', () => commitComment());
+        document.getElementById('commentEditor').addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) { e.preventDefault(); e.target.blur(); }
+        });
+        // The ✎ button just jumps into the box.
+        document.getElementById('editCommentBtn').addEventListener('click', () => {
+            const editor = document.getElementById('commentEditor');
+            if (editor.disabled) return;
+            stopSlideshow();
+            editor.focus();
+            editor.setSelectionRange(editor.value.length, editor.value.length);
+        });
+        // A blur-save only updates the data; the move list / 💬 catch up once the click has finished.
+        document.addEventListener('pointerup', () => setTimeout(() => {
+            if (!commentListDirty) return;
+            commentListDirty = false;
+            renderMoveList(); updateCommentSlot();
+        }, 60));
 
         // ========================================================================
         // SLIDESHOW — steps forward on a timer and loops back to the start
@@ -2065,7 +2103,7 @@
 
         function startSlideshow() {
             if (slideTimer || isAnalyzing || moveRecords.length === 0) return;
-            if (commentEdit) finishCommentEdit(true);
+            commitComment(false);
             const btn = document.getElementById('playBtn');
             btn.textContent = '⏸ Pause';
             btn.classList.add('playing');
@@ -2973,6 +3011,7 @@
 
         // Main line with variations and [%eval] tags, for the non-variation prompt.
         function boardPgnWithEvals(includeEvals = true) {
+            commitComment(false);   // a note still being typed counts: save it before reading
             const parts = [];
             const fmtEval = cp => {
                 if (Math.abs(cp) >= 9900) {
@@ -3015,6 +3054,7 @@
         // Same as index.html's Copy PGN: the main line with its {comments} and the ( variations ),
         // without [%eval] tags (those are only for the AI prompt).
         function copyBoardPgn(btn) {
+            commitComment(false);
             if (!moveRecords.length) { showToast('Load a game to the board first'); return; }
             const pgn = boardPgnWithEvals(false);
             const done = () => {
