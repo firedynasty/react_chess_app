@@ -490,6 +490,7 @@
                 <button id="prevBtn" disabled>‹ Prev</button>
                 <button id="nextBtn" disabled>Next ›</button>
                 <button id="downVarBtn" type="button" disabled title="Step into the variation under this move, same as the ↓ key. Press again for the next alternative; ↑ comes back out">Var ▼</button>
+                <button id="copyVarBtn" type="button" disabled title="Copy this variation as a From Position PGN snippet: the line you are inside, or the first alternative to the highlighted move">Copy Var</button>
                 <button id="playBtn" type="button" disabled title="Slideshow: step through the game automatically (pauses longer on moves with comments) and loop back to the start">▶ Play</button>
                 <select id="slideSpeed" aria-label="Slideshow speed" title="Seconds per move">
                     <option value="1500">1.5s</option>
@@ -1628,6 +1629,30 @@
             }
         }
 
+        // What Copy Var takes: the variation we are inside, else the first alternative
+        // to the highlighted main-line move. null when there is neither.
+        function variationToCopy() {
+            const record = moveRecords[currentIndex - 1];
+            const variation = getActiveVariation() || (record && record.variations && record.variations[0]);
+            return variation && variation.moves.length ? variation : null;
+        }
+
+        // index.html's From Position snippet after Flatten: one line, so it pastes into a
+        // single Sheets cell. Whole line, numbered from 1, move marks but no comments or evals.
+        function varFromPosSnippet(variation) {
+            const f = variation.positions[0].split(' ');
+            const parts = [];
+            let num = 1, turn = f[1] === 'b' ? 'b' : 'w';
+            variation.moves.forEach((san, i) => {
+                if (turn === 'w') parts.push(num + '.');
+                else if (i === 0) parts.push(num + '...');
+                parts.push(san + ((variation.marks && variation.marks[i]) || ''));
+                if (turn === 'b') num++;
+                turn = turn === 'w' ? 'b' : 'w';
+            });
+            return '[Variant "From Position"][FEN "' + f.slice(0, 4).join(' ') + ' 0 1"] ' + parts.join(' ');
+        }
+
         // True when ↓ (and the Var ▼ button) would do something: this move has a variation to
         // step into, or we are inside one and it has a next sibling.
         function canEnterVariationDown() {
@@ -1694,6 +1719,7 @@
                 ? activeVariation.step >= variation.positions.length - 1
                 : currentIndex >= positions.length - 1);
             document.getElementById('downVarBtn').disabled = isAnalyzing || !canEnterVariationDown();
+            document.getElementById('copyVarBtn').disabled = isAnalyzing || !variationToCopy();
             if (isAnalyzing) stopSlideshow();
             document.getElementById('playBtn').disabled = isAnalyzing || moveRecords.length === 0;
             updateGetEvalButton();
@@ -1707,6 +1733,8 @@
             document.getElementById('moveList').focus({ preventScroll: true });
             enterVariationDown();
         });
+
+        document.getElementById('copyVarBtn').addEventListener('click', (e) => copyVariation(e.currentTarget));
 
         document.addEventListener('keydown', (e) => {
             if (isAnalyzing) return;
@@ -3057,21 +3085,33 @@
             commitComment(false);
             if (!moveRecords.length) { showToast('Load a game to the board first'); return; }
             const pgn = boardPgnWithEvals(false);
+            copyToClipboard(pgn, btn, '📋 Copy PGN', 'PGN copied (with comments and variations)',
+                'Copy failed — select the PGN by hand');
+        }
+
+        function copyToClipboard(text, btn, label, okMessage, failMessage) {
             const done = () => {
-                if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = '📋 Copy PGN'; }, 1500); }
-                showToast('PGN copied (with comments and variations)');
+                if (btn) { btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = label; }, 1500); }
+                showToast(okMessage);
             };
             const fallback = () => {
                 const ta = document.createElement('textarea');
-                ta.value = pgn; ta.style.position = 'fixed'; ta.style.opacity = '0';
+                ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
                 document.body.appendChild(ta); ta.select();
                 let ok = false;
                 try { ok = document.execCommand('copy'); } catch (e) { }
                 ta.remove();
-                if (ok) done(); else showToast('Copy failed — select the PGN by hand');
+                if (ok) done(); else showToast(failMessage);
             };
-            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(pgn).then(done).catch(fallback);
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done).catch(fallback);
             else fallback();
+        }
+
+        function copyVariation(btn) {
+            const variation = variationToCopy();
+            if (!variation) { showToast('No variation attached to this move'); return; }
+            copyToClipboard(varFromPosSnippet(variation), btn, 'Copy Var', 'Variation copied',
+                'Copy failed — your browser blocked the clipboard');
         }
 
         // AI comments use gemini-3.8-flash; ?model=gemini-... overrides it (e.g. the cheaper gemini-3.5-flash-lite)
